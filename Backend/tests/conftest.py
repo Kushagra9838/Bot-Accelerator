@@ -1,0 +1,72 @@
+import os
+
+# Point the app at a separate test database before anything imports settings.
+os.environ["POSTGRES_DB"] = "bot_test"
+os.environ["REDIS_URL"] = "redis://localhost:6380/1"
+
+import uuid  # noqa: E402
+
+import asyncpg  # noqa: E402
+import pytest  # noqa: E402
+from httpx import ASGITransport, AsyncClient  # noqa: E402
+
+from app.core.config import settings  # noqa: E402
+from app.core.security import hash_password  # noqa: E402
+from app.db.prestart import prepare_database  # noqa: E402
+from app.db.redis import redis_client  # noqa: E402
+from app.db.session import SessionLocal, engine  # noqa: E402
+from app.main import app  # noqa: E402
+from app.models import Admin  # noqa: E402
+
+TEST_PASSWORD = "test-password-123"
+
+
+@pytest.fixture(scope="session")
+def anyio_backend():
+    return "asyncio"
+
+
+@pytest.fixture(scope="session", autouse=True)
+async def database():
+    conn = await asyncpg.connect(
+        user=settings.postgres_user,
+        password=settings.postgres_password,
+        host=settings.postgres_host,
+        port=settings.postgres_port,
+        database="postgres",
+    )
+    await conn.execute(f'DROP DATABASE IF EXISTS "{settings.postgres_db}" WITH (FORCE)')
+    await conn.execute(f'CREATE DATABASE "{settings.postgres_db}"')
+    await conn.close()
+    await prepare_database()
+    yield
+    await engine.dispose()
+    await redis_client.aclose()
+
+
+@pytest.fixture
+async def client():
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as c:
+        yield c
+
+
+@pytest.fixture
+async def auth_headers(client, admin):
+    r = await client.post(
+        f"{settings.api_v1_prefix}/admin/auth/login", json={"email": admin.email, "password": TEST_PASSWORD}
+    )
+    return {"Authorization": f"Bearer {r.json()['access_token']}"}
+
+
+@pytest.fixture
+async def admin():
+    async with SessionLocal() as db:
+        obj = Admin(
+            email=f"admin-{uuid.uuid4().hex[:8]}@example.com", password_hash=hash_password(TEST_PASSWORD)
+        )
+        db.add(obj)
+        await db.commit()
+    yield obj
+    async with SessionLocal() as db:
+        await db.delete(await db.get(Admin, obj.id))
+        await db.commit()

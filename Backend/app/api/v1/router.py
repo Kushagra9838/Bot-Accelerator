@@ -1,0 +1,9 @@
+from fastapi import APIRouter
+
+from app.api.v1.routes import admin_auth, bots, jobs, tenants
+
+api_router = APIRouter()
+api_router.include_router(admin_auth.router)
+api_router.include_router(tenants.router)
+api_router.include_router(bots.router)
+api_router.include_router(jobs.router)

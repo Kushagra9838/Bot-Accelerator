@@ -1,0 +1,16 @@
+[project]
+name = "bot-backend"
+version = "0.1.0"
+requires-python = ">=3.14"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"
+
+[tool.ruff]
+line-length = 110
+target-version = "py314"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "ASYNC"]
+ignore = ["E501", "B008", "B904"]  # line length is left to the formatter; FastAPI Depends() defaults; HTTPException re-raise

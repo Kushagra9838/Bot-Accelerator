@@ -1,0 +1,57 @@
+import uuid
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, Query, status
+
+from app.api.deps import DbSession, get_current_admin
+from app.models import BotStatus
+from app.schemas.bot import BotCreate, BotRead, BotUpdate
+from app.schemas.common import Page, PageParams
+from app.services import bots as bot_service
+
+router = APIRouter(
+    prefix="/admin/tenants/{tenant_id}/bots",
+    tags=["admin-bots"],
+    dependencies=[Depends(get_current_admin)],
+)
+
+
+@router.post("", response_model=BotRead, status_code=status.HTTP_201_CREATED)
+async def create_bot(tenant_id: uuid.UUID, body: BotCreate, db: DbSession):
+    return await bot_service.create_bot(db, tenant_id, body)
+
+
+@router.get("", response_model=Page[BotRead])
+async def list_bots(
+    tenant_id: uuid.UUID,
+    db: DbSession,
+    page: Annotated[PageParams, Depends()],
+    search: Annotated[str | None, Query(max_length=100)] = None,
+    status: BotStatus | None = None,
+):
+    items, total = await bot_service.list_bots(
+        db, tenant_id, search=search, status=status, limit=page.limit, offset=page.offset
+    )
+    return Page(items=items, total=total, limit=page.limit, offset=page.offset)
+
+
+@router.get("/{bot_id}", response_model=BotRead)
+async def get_bot(tenant_id: uuid.UUID, bot_id: uuid.UUID, db: DbSession):
+    return await bot_service.get_bot(db, tenant_id, bot_id)
+
+
+@router.patch("/{bot_id}", response_model=BotRead)
+async def update_bot(tenant_id: uuid.UUID, bot_id: uuid.UUID, body: BotUpdate, db: DbSession):
+    """Partial update. Config sections are merged: only the fields you send change."""
+    return await bot_service.update_bot(db, tenant_id, bot_id, body)
+
+
+@router.post("/{bot_id}/rotate-key", response_model=BotRead)
+async def rotate_public_key(tenant_id: uuid.UUID, bot_id: uuid.UUID, db: DbSession):
+    """Issues a new public embed key. Widgets using the old key stop working."""
+    return await bot_service.rotate_public_key(db, tenant_id, bot_id)
+
+
+@router.delete("/{bot_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_bot(tenant_id: uuid.UUID, bot_id: uuid.UUID, db: DbSession):
+    await bot_service.delete_bot(db, tenant_id, bot_id)

@@ -1,0 +1,40 @@
+import "server-only";
+
+import { API_URL } from "@/lib/env";
+
+export class ApiError extends Error {
+  constructor(
+    public status: number,
+    public detail: string,
+  ) {
+    super(detail);
+    this.name = "ApiError";
+  }
+}
+
+type ApiFetchOptions = RequestInit & { token?: string };
+
+/** Calls the backend's /api/v1 API from the server. Throws ApiError on non-2xx. */
+export async function apiFetch<T>(path: string, { token, headers, ...init }: ApiFetchOptions = {}): Promise<T> {
+  const res = await fetch(`${API_URL}/api/v1${path}`, {
+    ...init,
+    headers: {
+      "Content-Type": "application/json",
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...headers,
+    },
+  });
+
+  if (!res.ok) {
+    let detail = res.statusText;
+    try {
+      const body = await res.json();
+      detail = typeof body.detail === "string" ? body.detail : JSON.stringify(body.detail);
+    } catch {
+      // Non-JSON error body; keep statusText.
+    }
+    throw new ApiError(res.status, detail);
+  }
+
+  return (res.status === 204 ? undefined : await res.json()) as T;
+}

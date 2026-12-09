@@ -1,0 +1,58 @@
+from pathlib import Path
+from typing import Literal, Self
+
+from pydantic import model_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+BACKEND_DIR = Path(__file__).resolve().parents[2]
+
+INSECURE_DEFAULTS = {"change-me-in-production-use-a-long-random-string", "admin123", "bot"}
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=BACKEND_DIR / ".env", extra="ignore")
+
+    environment: Literal["local", "staging", "production"] = "local"
+    log_level: str = "INFO"
+    api_v1_prefix: str = "/api/v1"
+
+    postgres_user: str = "bot"
+    postgres_password: str = "bot"
+    postgres_db: str = "bot"
+    postgres_host: str = "localhost"
+    postgres_port: int = 5432
+
+    redis_url: str = "redis://localhost:6380/0"
+    cors_origins: list[str] = ["http://localhost:3000"]
+
+    jwt_secret: str = "change-me-in-production-use-a-long-random-string"
+    jwt_algorithm: str = "HS256"
+    access_token_expire_minutes: int = 60
+
+    admin_email: str = "admin@example.com"
+    admin_password: str = "admin123"
+
+    @property
+    def database_url(self) -> str:
+        return (
+            f"postgresql+asyncpg://{self.postgres_user}:{self.postgres_password}"
+            f"@{self.postgres_host}:{self.postgres_port}/{self.postgres_db}"
+        )
+
+    @property
+    def is_production(self) -> bool:
+        return self.environment == "production"
+
+    @model_validator(mode="after")
+    def _reject_insecure_defaults(self) -> Self:
+        if self.environment != "local":
+            for name in ("jwt_secret", "admin_password", "postgres_password"):
+                value = getattr(self, name)
+                if value in INSECURE_DEFAULTS:
+                    raise ValueError(f"{name.upper()} must be changed when ENVIRONMENT={self.environment}")
+            if len(self.jwt_secret) < 32:
+                raise ValueError("JWT_SECRET must be at least 32 characters outside local")
+        return self
+
+
+settings = Settings()
