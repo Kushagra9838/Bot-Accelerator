@@ -105,6 +105,8 @@ def queue():
 class FakeEmbedder:
     """Deterministic bag-of-words vectors: texts sharing words are similar. No network."""
 
+    queries: list[str] = []  # every embed_query call, across instances
+
     def __init__(self, provider: str):
         self.provider = provider
 
@@ -124,6 +126,7 @@ class FakeEmbedder:
         return [self._vector(f"{section or ''} {content}") for section, content in docs]
 
     async def embed_query(self, text):
+        FakeEmbedder.queries.append(text)
         return self._vector(text)
 
 
@@ -138,4 +141,5 @@ def fake_embeddings(monkeypatch):
         return FakeEmbedder(provider)
 
     monkeypatch.setattr(embeddings, "get_embedder", factory)
+    FakeEmbedder.queries = []
     return calls

@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, Query, status
 
 from app.api.deps import DbSession, Queue, get_current_admin
 from app.models import BotStatus
-from app.schemas.bot import BotCreate, BotRead, BotUpdate
+from app.schemas.bot import BotConfig, BotCreate, BotRead, BotUpdate
 from app.schemas.common import Page, PageParams
 from app.services import bots as bot_service
 from app.services import documents as document_service
@@ -41,19 +41,21 @@ async def get_bot(tenant_id: uuid.UUID, bot_id: uuid.UUID, db: DbSession):
     return await bot_service.get_bot(db, tenant_id, bot_id)
 
 
-def _embedding_provider(config: dict) -> str:
-    return (config.get("rag") or {}).get("embedding_provider", "openai")
+def _processing_settings(config: dict) -> tuple:
+    """Settings that change how documents are chunked or embedded; changing any re-processes them."""
+    rag = BotConfig.model_validate(config).rag
+    return rag.embedding_provider, rag.chunk_size, rag.chunk_overlap
 
 
 @router.patch("/{bot_id}", response_model=BotRead)
 async def update_bot(tenant_id: uuid.UUID, bot_id: uuid.UUID, body: BotUpdate, db: DbSession, queue: Queue):
     """Partial update. Config sections are merged: only the fields you send change.
 
-    Changing the embedding provider re-embeds all of the bot's documents in the background.
+    Changing the embedding provider or chunking settings re-processes the bot's documents in the background.
     """
-    before = _embedding_provider((await bot_service.get_bot(db, tenant_id, bot_id)).config)
+    before = _processing_settings((await bot_service.get_bot(db, tenant_id, bot_id)).config)
     bot = await bot_service.update_bot(db, tenant_id, bot_id, body)
-    if _embedding_provider(bot.config) != before:
+    if _processing_settings(bot.config) != before:
         for document_id in await document_service.requeue_bot_documents(db, bot.id):
             await queue.enqueue_job("process_document", str(document_id))
     return bot

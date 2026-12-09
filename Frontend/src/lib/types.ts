@@ -47,7 +47,17 @@ export type BotConfig = {
     position: WidgetPosition;
   };
   embed: { allowed_domains: string[] };
-  rag: { enabled: boolean; embedding_provider: EmbeddingProvider; top_k: number; min_similarity: number };
+  rag: {
+    enabled: boolean;
+    embedding_provider: EmbeddingProvider;
+    profile: KnowledgeProfileId;
+    chunk_size: number;
+    chunk_overlap: number;
+    top_k: number;
+    min_similarity: number;
+    hybrid_search: boolean;
+    context_window: number;
+  };
 };
 
 /** Anthropic and xAI have no embeddings API, so knowledge uses OpenAI or Gemini embeddings. */
@@ -87,7 +97,17 @@ export const DEFAULT_BOT_CONFIG: BotConfig = {
     position: "bottom-right",
   },
   embed: { allowed_domains: [] },
-  rag: { enabled: false, embedding_provider: "openai", top_k: 5, min_similarity: 0 },
+  rag: {
+    enabled: false,
+    embedding_provider: "openai",
+    profile: "general",
+    chunk_size: 1200,
+    chunk_overlap: 200,
+    top_k: 5,
+    min_similarity: 0,
+    hybrid_search: false,
+    context_window: 0,
+  },
 };
 
 /** Result of a server action called from a client component. */
@@ -132,5 +152,37 @@ export type SearchHit = {
   section: string | null;
   content: string;
   similarity: number;
+  keyword_match: boolean;
+  /** Contains an identifier from the question (e.g. "LT2622"); kept even below the threshold. */
+  exact_match: boolean;
+  score: number;
+  /** The hit plus neighbouring chunks, when context_window > 0. */
+  context: string | null;
 };
-export type SearchResponse = { results: SearchHit[]; embedding_model: string; top_k: number; min_similarity: number };
+export type SearchResponse = {
+  results: SearchHit[];
+  embedding_model: string;
+  top_k: number;
+  min_similarity: number;
+  /** "exact" for bots up to ~20k chunks (always the true top-k), "hnsw" index for larger bots. */
+  strategy: "exact" | "hnsw";
+  searched_chunks: number;
+  /** The question's embedding came from the cache: no provider call. */
+  cached_query: boolean;
+  hybrid: boolean;
+  context_window: number;
+};
+
+export type KnowledgeProfileId = "general" | "faq" | "catalog" | "manuals";
+/** RAG settings a profile fills in. Defined by the backend (GET /admin/knowledge-profiles). */
+export type KnowledgeProfileSettings = Pick<
+  BotConfig["rag"],
+  "chunk_size" | "chunk_overlap" | "top_k" | "min_similarity" | "hybrid_search" | "context_window"
+>;
+export type KnowledgeProfile = {
+  id: KnowledgeProfileId;
+  label: string;
+  description: string;
+  best_for: string;
+  settings: KnowledgeProfileSettings;
+};

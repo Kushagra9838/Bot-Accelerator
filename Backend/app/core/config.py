@@ -47,6 +47,13 @@ class Settings(BaseSettings):
     s3_auto_create_bucket: bool = False  # local only; production buckets are provisioned separately
     max_upload_mb: int = 25
 
+    # Retrieval: bots with at most this many embedded chunks get exact (100% recall) search over
+    # their own rows; larger bots use the HNSW index.
+    rag_exact_search_max_chunks: int = 20_000
+    rag_hnsw_ef_search: int = 100  # HNSW candidate list size; higher = better recall, slower
+    rag_hnsw_max_scan_tuples: int = 50_000  # cap on rows an HNSW iterative scan may visit
+    rag_query_cache_ttl_seconds: int = 86_400  # cache question embeddings for a day (0 disables)
+
     # Embedding provider endpoints (overridable for proxies or testing).
     openai_base_url: str = "https://api.openai.com/v1"
     gemini_base_url: str = "https://generativelanguage.googleapis.com/v1beta"

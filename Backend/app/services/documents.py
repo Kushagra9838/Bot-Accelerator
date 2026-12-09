@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.exceptions import ConflictError, InvalidInputError, NotFoundError
 from app.core.storage import get_storage
 from app.models import Admin, Bot, Document, DocumentChunk, DocumentStatus
+from app.schemas.bot import BotConfig
 from app.services import embeddings
 from app.services.bots import get_bot
 from app.services.chunking import chunk_document
@@ -105,7 +106,9 @@ async def list_chunks(
     offset: int,
 ) -> tuple[list[DocumentChunk], int]:
     await get_document(db, tenant_id, bot_id, document_id)
-    query = select(DocumentChunk).where(DocumentChunk.document_id == document_id)
+    query = select(DocumentChunk).where(
+        DocumentChunk.bot_id == bot_id, DocumentChunk.document_id == document_id
+    )
     total = await db.scalar(select(func.count()).select_from(query.subquery()))
     rows = await db.scalars(query.order_by(DocumentChunk.chunk_index).limit(limit).offset(offset))
     return list(rows), total or 0
@@ -157,8 +160,13 @@ async def process_document(db: AsyncSession, document_id: uuid.UUID) -> None:
         chunks: list[DocumentChunk] = []
         # Word and Markdown files carry reliable headings; PDFs and plain text are chunked by size.
         headings = doc.file_type in ("docx", "md")
+        bot = await db.get(Bot, doc.bot_id)
+        rag = BotConfig.model_validate(bot.config if bot else {}).rag
+        await db.commit()
         for section in sections:
-            for chunk in chunk_document(section.text, headings=headings):
+            for chunk in chunk_document(
+                section.text, headings=headings, size=rag.chunk_size, overlap=rag.chunk_overlap
+            ):
                 chunks.append(
                     DocumentChunk(
                         document_id=doc.id,
@@ -175,7 +183,11 @@ async def process_document(db: AsyncSession, document_id: uuid.UUID) -> None:
                 "No text could be extracted. Scanned PDFs (images of text) aren't supported yet."
             )
 
-        await db.execute(delete(DocumentChunk).where(DocumentChunk.document_id == doc.id))
+        await db.execute(
+            delete(DocumentChunk).where(
+                DocumentChunk.bot_id == doc.bot_id, DocumentChunk.document_id == doc.id
+            )
+        )
         db.add_all(chunks)
         doc.page_count = page_count
         doc.char_count = sum(len(s.text) for s in sections)
@@ -228,7 +240,11 @@ async def _mark_failed(
     doc.error = message
     if not keep_chunks:
         doc.chunk_count = 0
-        await db.execute(delete(DocumentChunk).where(DocumentChunk.document_id == document_id))
+        await db.execute(
+            delete(DocumentChunk).where(
+                DocumentChunk.bot_id == doc.bot_id, DocumentChunk.document_id == document_id
+            )
+        )
     await db.commit()
 
 

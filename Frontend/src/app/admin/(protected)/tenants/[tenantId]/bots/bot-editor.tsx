@@ -29,6 +29,7 @@ import {
   DEFAULT_BOT_CONFIG,
   EMBEDDING_MODELS,
   type EmbeddingProvider,
+  type KnowledgeProfile,
   PROVIDER_LABELS,
   type Provider,
   type Tenant,
@@ -36,6 +37,7 @@ import {
 
 import { createBot, deleteBot, rotateBotKey, updateBot } from "./actions";
 import { DocumentsSection } from "./documents-section";
+import { KnowledgeProfilePicker } from "./knowledge-profile-picker";
 import { TestSearch } from "./test-search";
 import { WidgetPreview } from "./widget-preview";
 
@@ -86,11 +88,14 @@ export function BotEditor({
   bot,
   configuredProviders,
   documents = [],
+  profiles,
 }: {
   tenant: Tenant;
   bot?: Bot;
   /** The bot's uploaded documents (edit mode only). */
   documents?: BotDocument[];
+  /** Knowledge profile presets from the backend. */
+  profiles: KnowledgeProfile[];
   /** Providers this tenant has stored an API key for. A bot can only be active with a key. */
   configuredProviders: Provider[];
 }) {
@@ -121,7 +126,9 @@ export function BotEditor({
   const provider = form.config.model.provider;
   const missingKey = !hasKeyFor(provider);
   const embeddingProvider = form.config.rag.embedding_provider;
-  const embeddingProviderChanged = editing && embeddingProvider !== saved.config.rag.embedding_provider;
+  // Settings that change how documents are chunked or embedded; saving them re-processes documents.
+  const processingKey = (rag: BotConfig["rag"]) => `${rag.embedding_provider}|${rag.chunk_size}|${rag.chunk_overlap}`;
+  const processingChanged = editing && processingKey(form.config.rag) !== processingKey(saved.config.rag);
   const err = (path: string) => errors[path];
   const tabHasError = (fields: readonly string[]) =>
     Object.keys(errors).some((path) => fields.some((f) => path === f || path.startsWith(`${f}.`)));
@@ -161,10 +168,10 @@ export function BotEditor({
       setErrors({});
       if (editing) {
         const next = { name: result.data.name, description: result.data.description, status: result.data.status, config: result.data.config };
-        const reembedding = next.config.rag.embedding_provider !== saved.config.rag.embedding_provider;
+        const reembedding = processingKey(next.config.rag) !== processingKey(saved.config.rag);
         setForm(next);
         setSaved(next);
-        toast.success(reembedding ? "Bot saved. Documents are being re-embedded." : "Bot saved");
+        toast.success(reembedding ? "Bot saved. Documents are being re-processed with the new settings." : "Bot saved");
         if (reembedding) setDocumentsReload((n) => n + 1);
       } else {
         toast.success(`Bot “${result.data.name}” created`);
@@ -557,6 +564,11 @@ export function BotEditor({
                     </p>
                   )}
                 </Field>
+                <KnowledgeProfilePicker
+                  profiles={profiles}
+                  rag={form.config.rag}
+                  onSelect={(profile) => setSection("rag", { profile: profile.id, ...profile.settings })}
+                />
                 {editing ? (
                   <DocumentsSection
                     tenantId={tenant.id}
@@ -582,41 +594,133 @@ export function BotEditor({
                     onCheckedChange={(checked) => setSection("rag", { enabled: checked })}
                   />
                 </div>
-                <div className="grid gap-6 sm:grid-cols-2">
-                  <Field label={`Results to retrieve · ${form.config.rag.top_k}`} error={err("config.rag.top_k")} hint="How many document chunks to include (1–20).">
-                    <Slider
-                      min={1}
-                      max={20}
-                      step={1}
-                      value={[form.config.rag.top_k]}
-                      onValueChange={(v) => setSection("rag", { top_k: sliderValue(v) })}
-                      className="py-2"
-                    />
-                  </Field>
-                  <Field
-                    label={`Minimum similarity · ${form.config.rag.min_similarity.toFixed(2)}`}
-                    error={err("config.rag.min_similarity")}
-                    hint="Ignore chunks less relevant than this."
-                  >
-                    <Slider
-                      min={0}
-                      max={1}
-                      step={0.05}
-                      value={[form.config.rag.min_similarity]}
-                      onValueChange={(v) => setSection("rag", { min_similarity: sliderValue(v) })}
-                      className="py-2"
-                    />
-                  </Field>
-                </div>
+                <section className="flex flex-col gap-5" aria-label="Search settings">
+                  <h3 className="text-sm font-medium">Search settings</h3>
+                  <div className="grid gap-6 sm:grid-cols-2">
+                    <Field
+                      label={`Results to retrieve · ${form.config.rag.top_k}`}
+                      error={err("config.rag.top_k")}
+                      hint="How many document chunks to include (1–20)."
+                    >
+                      <Slider
+                        min={1}
+                        max={20}
+                        step={1}
+                        value={[form.config.rag.top_k]}
+                        onValueChange={(v) => setSection("rag", { top_k: sliderValue(v) })}
+                        className="py-2"
+                      />
+                    </Field>
+                    <Field
+                      label={`Minimum similarity · ${form.config.rag.min_similarity.toFixed(2)}`}
+                      error={err("config.rag.min_similarity")}
+                      hint="Ignore chunks less relevant than this. Check typical scores with Test search."
+                    >
+                      <Slider
+                        min={0}
+                        max={1}
+                        step={0.05}
+                        value={[form.config.rag.min_similarity]}
+                        onValueChange={(v) => setSection("rag", { min_similarity: sliderValue(v) })}
+                        className="py-2"
+                      />
+                    </Field>
+                  </div>
+                  <div className="grid gap-6 sm:grid-cols-2">
+                    <div className="flex items-start justify-between gap-4 rounded-lg border p-3">
+                      <div className="flex flex-col gap-1">
+                        <Label htmlFor="rag-hybrid">Hybrid search</Label>
+                        <p className="text-xs text-muted-foreground">
+                          Also match exact words such as model names, trims and stock numbers. Exact matches are kept even
+                          below the similarity threshold.
+                        </p>
+                      </div>
+                      <Switch
+                        id="rag-hybrid"
+                        checked={form.config.rag.hybrid_search}
+                        onCheckedChange={(checked) => setSection("rag", { hybrid_search: checked })}
+                      />
+                    </div>
+                    <Field
+                      label="Surrounding context"
+                      error={err("config.rag.context_window")}
+                      hint="Include neighbouring passages with each result, so long explanations aren't cut off."
+                    >
+                      <Select
+                        items={{ "0": "Off", "1": "1 passage each side", "2": "2 passages each side" }}
+                        value={String(form.config.rag.context_window)}
+                        onValueChange={(v) => v && setSection("rag", { context_window: Number(v) })}
+                      >
+                        <SelectTrigger className="w-full" aria-label="Surrounding context">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="0">Off</SelectItem>
+                          <SelectItem value="1">1 passage each side</SelectItem>
+                          <SelectItem value="2">2 passages each side</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </Field>
+                  </div>
+                </section>
+
+                <section className="flex flex-col gap-4" aria-label="Chunking">
+                  <div className="flex flex-col gap-1">
+                    <h3 className="text-sm font-medium">Chunking</h3>
+                    <p className="text-xs text-muted-foreground">
+                      How documents are split before embedding. Changing these re-processes all of this bot&apos;s
+                      documents (a new embedding run on the tenant&apos;s key).
+                    </p>
+                  </div>
+                  <div className="grid gap-6 sm:grid-cols-2">
+                    <Field
+                      label="Chunk size (characters)"
+                      htmlFor="rag-chunk-size"
+                      error={err("config.rag.chunk_size")}
+                      hint="300–3,000. Smaller is more precise; larger keeps more context together."
+                    >
+                      <Input
+                        id="rag-chunk-size"
+                        type="number"
+                        min={300}
+                        max={3000}
+                        step={100}
+                        value={Number.isFinite(form.config.rag.chunk_size) ? form.config.rag.chunk_size : ""}
+                        onChange={(e) => setSection("rag", { chunk_size: e.target.valueAsNumber })}
+                        aria-invalid={!!err("config.rag.chunk_size")}
+                      />
+                    </Field>
+                    <Field
+                      label="Overlap (characters)"
+                      htmlFor="rag-chunk-overlap"
+                      error={err("config.rag.chunk_overlap") ?? err("config.rag")}
+                      hint="Text repeated between neighbouring chunks. At most half the chunk size."
+                    >
+                      <Input
+                        id="rag-chunk-overlap"
+                        type="number"
+                        min={0}
+                        max={600}
+                        step={50}
+                        value={Number.isFinite(form.config.rag.chunk_overlap) ? form.config.rag.chunk_overlap : ""}
+                        onChange={(e) => setSection("rag", { chunk_overlap: e.target.valueAsNumber })}
+                        aria-invalid={!!(err("config.rag.chunk_overlap") ?? err("config.rag"))}
+                      />
+                    </Field>
+                  </div>
+                </section>
+
                 {editing && (
                   <TestSearch
                     tenantId={tenant.id}
                     botId={bot!.id}
                     topK={form.config.rag.top_k}
                     minSimilarity={form.config.rag.min_similarity}
+                    hybridSearch={form.config.rag.hybrid_search}
+                    contextWindow={form.config.rag.context_window}
                     disabledReason={
-                      embeddingProviderChanged
-                        ? "Save to switch the embedding provider; documents will be re-embedded before search uses it."
+                      processingChanged
+                        ? "Save first: changed chunking or embedding settings re-process documents before search can use them."
                         : !hasKeyFor(embeddingProvider)
                           ? `Add a ${PROVIDER_LABELS[embeddingProvider]} API key for this tenant to search.`
                           : undefined

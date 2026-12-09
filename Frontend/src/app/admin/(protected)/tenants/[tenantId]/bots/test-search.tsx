@@ -16,12 +16,16 @@ export function TestSearch({
   botId,
   topK,
   minSimilarity,
+  hybridSearch,
+  contextWindow,
   disabledReason,
 }: {
   tenantId: string;
   botId: string;
   topK: number;
   minSimilarity: number;
+  hybridSearch: boolean;
+  contextWindow: number;
   /** When set, searching is disabled and this explains why. */
   disabledReason?: string;
 }) {
@@ -35,7 +39,7 @@ export function TestSearch({
     const q = query.trim();
     if (!q || disabledReason) return;
     startSearch(async () => {
-      const result = await searchBot(tenantId, botId, q, topK, minSimilarity);
+      const result = await searchBot(tenantId, botId, q, topK, minSimilarity, hybridSearch, contextWindow);
       if (!result.ok) {
         setError(result.error);
         setResponse(null);
@@ -51,8 +55,8 @@ export function TestSearch({
       <div className="flex flex-col gap-1">
         <h3 className="text-sm font-medium">Test search</h3>
         <p className="text-xs text-muted-foreground">
-          Ask a question to see which document chunks the bot would use, with the top-{topK} and minimum similarity
-          set above (try values before saving). Uses the tenant&apos;s API key.
+          Ask a question to see which document chunks the bot would use, with the search settings above (try them
+          before saving). Uses the tenant&apos;s API key.
         </p>
       </div>
       <form onSubmit={submit} className="flex gap-2">
@@ -77,7 +81,15 @@ export function TestSearch({
           <p className="text-xs text-muted-foreground">
             {response.results.length === 0
               ? `No chunks scored at or above ${response.min_similarity.toFixed(2)}.`
-              : `${response.results.length} result${response.results.length === 1 ? "" : "s"} · ${response.embedding_model.split("@")[0]}`}
+              : `${response.results.length} result${response.results.length === 1 ? "" : "s"}`}
+            {" · "}
+            {response.strategy === "exact"
+              ? `exact search over ${response.searched_chunks.toLocaleString()} chunks`
+              : `indexed (HNSW) search over ${response.searched_chunks.toLocaleString()} chunks`}
+            {" · "}
+            {response.hybrid && "hybrid · "}
+            {response.embedding_model.split("@")[0]}
+            {response.cached_query && " · cached question"}
           </p>
           {response.results.map((hit) => (
             <article key={`${hit.document_id}-${hit.chunk_index}`} className="rounded-lg border bg-muted/30 p-3">
@@ -94,11 +106,30 @@ export function TestSearch({
                   </span>
                   {hit.similarity.toFixed(3)}
                 </span>
+                {hit.exact_match ? (
+                  <Badge variant="secondary" title="Contains an exact identifier from the question">
+                    Exact match
+                  </Badge>
+                ) : (
+                  hit.keyword_match && (
+                    <Badge variant="outline" title="Shares words with the question; boosts ranking">
+                      Keyword
+                    </Badge>
+                  )
+                )}
                 <span className="truncate">{hit.filename}</span>
                 {hit.page != null && <Badge variant="outline">Page {hit.page}</Badge>}
               </div>
               {hit.section && <p className="mb-1 text-xs font-medium text-foreground/80">{hit.section}</p>}
               <p className="line-clamp-4 text-sm whitespace-pre-wrap break-words">{hit.content}</p>
+              {hit.context && hit.context !== hit.content && (
+                <details className="mt-2 text-xs">
+                  <summary className="cursor-pointer text-muted-foreground">With surrounding context</summary>
+                  <p className="mt-1.5 max-h-60 overflow-y-auto rounded border bg-background p-2 text-sm whitespace-pre-wrap break-words">
+                    {hit.context}
+                  </p>
+                </details>
+              )}
             </article>
           ))}
         </div>

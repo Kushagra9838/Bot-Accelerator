@@ -50,12 +50,20 @@ export async function searchBot(
   query: string,
   topK: number,
   minSimilarity: number,
+  hybridSearch: boolean,
+  contextWindow: number,
 ): Promise<ActionResult<SearchResponse>> {
   const path = `/admin/tenants/${encodeURIComponent(tenantId)}/bots/${encodeURIComponent(botId)}/search`;
   return runAction(() =>
     adminFetch<SearchResponse>(path, {
       method: "POST",
-      body: JSON.stringify({ query, top_k: topK, min_similarity: minSimilarity }),
+      body: JSON.stringify({
+        query,
+        top_k: topK,
+        min_similarity: minSimilarity,
+        hybrid_search: hybridSearch,
+        context_window: contextWindow,
+      }),
     }),
   );
 }

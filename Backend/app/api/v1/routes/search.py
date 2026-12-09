@@ -17,7 +17,14 @@ router = APIRouter(
 async def search(tenant_id: uuid.UUID, bot_id: uuid.UUID, body: SearchRequest, db: DbSession):
     """Test retrieval: the chunks this bot would use to answer `query`. Uses the tenant's API key."""
     result = await retrieval.search_bot(
-        db, tenant_id, bot_id, body.query, top_k=body.top_k, min_similarity=body.min_similarity
+        db,
+        tenant_id,
+        bot_id,
+        body.query,
+        top_k=body.top_k,
+        min_similarity=body.min_similarity,
+        hybrid_search=body.hybrid_search,
+        context_window=body.context_window,
     )
     return SearchResponse(
         results=[
@@ -29,10 +36,19 @@ async def search(tenant_id: uuid.UUID, bot_id: uuid.UUID, body: SearchRequest, d
                 section=hit.chunk.section,
                 content=hit.chunk.content,
                 similarity=round(hit.similarity, 4),
+                keyword_match=hit.keyword_match,
+                exact_match=hit.exact_match,
+                score=round(hit.score, 6),
+                context=hit.context,
             )
             for hit in result.hits
         ],
         embedding_model=result.embedding_model,
         top_k=result.top_k,
         min_similarity=result.min_similarity,
+        strategy=result.strategy,
+        searched_chunks=result.searched_chunks,
+        cached_query=result.cached_query,
+        hybrid=result.hybrid,
+        context_window=result.context_window,
     )
