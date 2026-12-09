@@ -9,7 +9,7 @@ from app.models import BotStatus
 
 # ---------- reusable field types (shared by full and partial models) ----------
 
-Provider = Literal["anthropic", "openai", "google"]
+Provider = Literal["anthropic", "openai", "google", "xai"]
 ModelName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
 SystemPrompt = Annotated[str, Field(max_length=20_000)]
 Temperature = Annotated[float, Field(ge=0.0, le=1.0)]
@@ -40,6 +40,7 @@ def _validate_domains(domains: list[str]) -> list[str]:
 
 AllowedDomains = Annotated[list[str], Field(max_length=50), AfterValidator(_validate_domains)]
 TopK = Annotated[int, Field(ge=1, le=20)]
+EmbeddingProvider = Literal["openai", "google"]  # Anthropic has no embeddings API
 MinSimilarity = Annotated[float, Field(ge=0.0, le=1.0)]
 
 # ---------- full config (stored in bots.config) ----------
@@ -69,6 +70,7 @@ class EmbedSettings(BaseModel):
 
 class RagSettings(BaseModel):
     enabled: bool = False
+    embedding_provider: EmbeddingProvider = "openai"
     top_k: TopK = 5
     min_similarity: MinSimilarity = 0.0
 
@@ -107,6 +109,7 @@ class EmbedSettingsUpdate(BaseModel):
 
 class RagSettingsUpdate(BaseModel):
     enabled: bool = None
+    embedding_provider: EmbeddingProvider = None
     top_k: TopK = None
     min_similarity: MinSimilarity = None
 

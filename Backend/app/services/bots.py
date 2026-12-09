@@ -10,7 +10,7 @@ from app.schemas.bot import BotConfig, BotCreate, BotUpdate
 from app.services.provider_keys import configured_providers
 from app.services.tenants import get_tenant
 
-PROVIDER_LABELS = {"anthropic": "Anthropic", "openai": "OpenAI", "google": "Google Gemini"}
+PROVIDER_LABELS = {"anthropic": "Anthropic", "openai": "OpenAI", "google": "Google Gemini", "xai": "xAI Grok"}
 
 
 async def _ensure_key_for_active(db: AsyncSession, tenant_id: uuid.UUID, status: str, config: dict) -> None:

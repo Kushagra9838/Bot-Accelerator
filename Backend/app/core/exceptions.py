@@ -18,3 +18,9 @@ class ConflictError(AppError):
 
 class InvalidInputError(AppError):
     status_code = 422
+
+
+class UpstreamError(AppError):
+    """An external provider (e.g. an embeddings API) failed. Message is safe to show users."""
+
+    status_code = 502

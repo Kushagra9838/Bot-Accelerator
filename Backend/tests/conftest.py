@@ -93,9 +93,49 @@ class FakeQueue:
         self.jobs.append((name, args))
 
 
-@pytest.fixture
+@pytest.fixture(autouse=True)
 def queue():
+    # Autouse: no test should need a real Redis job queue.
     fake = FakeQueue()
     app.dependency_overrides[get_queue] = lambda: fake
     yield fake
     app.dependency_overrides.pop(get_queue, None)
+
+
+class FakeEmbedder:
+    """Deterministic bag-of-words vectors: texts sharing words are similar. No network."""
+
+    def __init__(self, provider: str):
+        self.provider = provider
+
+    @staticmethod
+    def _vector(text: str) -> list[float]:
+        import hashlib
+        import math
+        import re
+
+        vec = [0.0] * 1536
+        for word in re.findall(r"[a-z0-9]+", text.lower()):
+            vec[int(hashlib.md5(word.encode()).hexdigest(), 16) % 1536] += 1.0
+        norm = math.sqrt(sum(v * v for v in vec)) or 1.0
+        return [v / norm for v in vec]
+
+    async def embed_documents(self, docs):
+        return [self._vector(f"{section or ''} {content}") for section, content in docs]
+
+    async def embed_query(self, text):
+        return self._vector(text)
+
+
+@pytest.fixture
+def fake_embeddings(monkeypatch):
+    from app.services import embeddings
+
+    calls = []
+
+    def factory(provider, api_key):
+        calls.append((provider, api_key))
+        return FakeEmbedder(provider)
+
+    monkeypatch.setattr(embeddings, "get_embedder", factory)
+    return calls

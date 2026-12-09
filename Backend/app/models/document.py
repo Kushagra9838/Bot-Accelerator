@@ -2,11 +2,13 @@ import uuid
 from datetime import datetime
 from enum import StrEnum
 
+from pgvector.sqlalchemy import Vector
 from sqlalchemy import (
     BigInteger,
     CheckConstraint,
     DateTime,
     ForeignKey,
+    Index,
     Integer,
     String,
     Text,
@@ -62,7 +64,16 @@ class DocumentChunk(UUIDPrimaryKeyMixin, Base):
     """A slice of a document's text, the unit RAG will embed and retrieve."""
 
     __tablename__ = "document_chunks"
-    __table_args__ = (UniqueConstraint("document_id", "chunk_index"),)
+    __table_args__ = (
+        UniqueConstraint("document_id", "chunk_index"),
+        # Approximate nearest-neighbour search by cosine distance.
+        Index(
+            "ix_document_chunks_embedding_hnsw",
+            "embedding",
+            postgresql_using="hnsw",
+            postgresql_ops={"embedding": "vector_cosine_ops"},
+        ),
+    )
 
     document_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("documents.id", ondelete="CASCADE"), index=True)
     # Denormalised so retrieval can filter by bot without a join.
@@ -73,6 +84,10 @@ class DocumentChunk(UUIDPrimaryKeyMixin, Base):
     page: Mapped[int | None] = mapped_column(Integer)  # 1-based page for PDFs
     # Heading path for Word/Markdown files, e.g. "Warranty > Hybrid battery".
     section: Mapped[str | None] = mapped_column(Text)
+    # 1536-dim vector of `search_text`, and the model that produced it (app.services.embeddings.model_id).
+    # Search only compares vectors with the bot's current model id.
+    embedding: Mapped[list[float] | None] = mapped_column(Vector(1536))
+    embedding_model: Mapped[str | None] = mapped_column(String(100))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
     @property

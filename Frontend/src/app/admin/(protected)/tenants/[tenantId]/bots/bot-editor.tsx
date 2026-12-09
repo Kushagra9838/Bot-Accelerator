@@ -27,6 +27,8 @@ import {
   type BotDocument,
   type BotInput,
   DEFAULT_BOT_CONFIG,
+  EMBEDDING_MODELS,
+  type EmbeddingProvider,
   PROVIDER_LABELS,
   type Provider,
   type Tenant,
@@ -34,6 +36,7 @@ import {
 
 import { createBot, deleteBot, rotateBotKey, updateBot } from "./actions";
 import { DocumentsSection } from "./documents-section";
+import { TestSearch } from "./test-search";
 import { WidgetPreview } from "./widget-preview";
 
 const TABS = [
@@ -51,6 +54,7 @@ const MODEL_SUGGESTIONS: Record<BotConfig["model"]["provider"], string[]> = {
   anthropic: ["claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-4-5-20251001"],
   openai: ["gpt-6.1-terra", "gpt-6.2-sol", "gpt-6-luna", "gpt-5-nano"],
   google: ["gemini-4-hydrogen", "gemini-4-neon", "gemini-4-carbon", "gemini-3.5-flash-lite"],
+  xai: ["grok-4.7", "grok-4.3", "grok-4.20-0309-non-reasoning"],
 };
 const BOT_STATUSES = { active: "Active", inactive: "Inactive" };
 const POSITIONS = { "bottom-right": "Bottom right", "bottom-left": "Bottom left" };
@@ -111,10 +115,13 @@ export function BotEditor({
   const [domainError, setDomainError] = useState<string>();
   const [confirm, setConfirm] = useState<"rotate" | "delete" | null>(null);
   const [saving, startSaving] = useTransition();
+  const [documentsReload, setDocumentsReload] = useState(0);
 
   const dirty = JSON.stringify(normalize(form)) !== JSON.stringify(normalize(saved));
   const provider = form.config.model.provider;
   const missingKey = !hasKeyFor(provider);
+  const embeddingProvider = form.config.rag.embedding_provider;
+  const embeddingProviderChanged = editing && embeddingProvider !== saved.config.rag.embedding_provider;
   const err = (path: string) => errors[path];
   const tabHasError = (fields: readonly string[]) =>
     Object.keys(errors).some((path) => fields.some((f) => path === f || path.startsWith(`${f}.`)));
@@ -154,9 +161,11 @@ export function BotEditor({
       setErrors({});
       if (editing) {
         const next = { name: result.data.name, description: result.data.description, status: result.data.status, config: result.data.config };
+        const reembedding = next.config.rag.embedding_provider !== saved.config.rag.embedding_provider;
         setForm(next);
         setSaved(next);
-        toast.success("Bot saved");
+        toast.success(reembedding ? "Bot saved. Documents are being re-embedded." : "Bot saved");
+        if (reembedding) setDocumentsReload((n) => n + 1);
       } else {
         toast.success(`Bot “${result.data.name}” created`);
         router.push(`/admin/tenants/${tenant.id}/bots/${result.data.id}`);
@@ -511,8 +520,50 @@ export function BotEditor({
 
               {/* ---------- Knowledge ---------- */}
               <TabsContent value="knowledge" className="flex flex-col gap-6">
+                <Field
+                  label="Embedding provider"
+                  error={err("config.rag.embedding_provider")}
+                  hint={
+                    hasKeyFor(embeddingProvider)
+                      ? `Documents and questions are embedded with ${EMBEDDING_MODELS[embeddingProvider]} using the tenant's key. Changing it re-embeds all documents.`
+                      : undefined
+                  }
+                >
+                  <Select
+                    items={{ openai: PROVIDER_LABELS.openai, google: PROVIDER_LABELS.google }}
+                    value={embeddingProvider}
+                    onValueChange={(v) => v && setSection("rag", { embedding_provider: v as EmbeddingProvider })}
+                  >
+                    <SelectTrigger className="w-56">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {(["openai", "google"] as const).map((p) => (
+                        <SelectItem key={p} value={p}>
+                          {PROVIDER_LABELS[p]}
+                          {!hasKeyFor(p) && " (no key)"}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  {!hasKeyFor(embeddingProvider) && (
+                    <p className="text-xs text-amber-600 dark:text-amber-500">
+                      This tenant has no {PROVIDER_LABELS[embeddingProvider]} API key, so documents can&apos;t be embedded.
+                      Anthropic and xAI don&apos;t offer embeddings; add an OpenAI or Gemini key on the{" "}
+                      <Link href={`/admin/tenants/${tenant.id}`} className="underline underline-offset-4">
+                        tenant page
+                      </Link>
+                      .
+                    </p>
+                  )}
+                </Field>
                 {editing ? (
-                  <DocumentsSection tenantId={tenant.id} botId={bot!.id} initialDocuments={documents} />
+                  <DocumentsSection
+                    tenantId={tenant.id}
+                    botId={bot!.id}
+                    initialDocuments={documents}
+                    reloadSignal={documentsReload}
+                  />
                 ) : (
                   <div className="rounded-lg border border-dashed px-4 py-6 text-center text-sm text-muted-foreground">
                     Create the bot first, then upload documents for it to answer from.
@@ -539,7 +590,6 @@ export function BotEditor({
                       step={1}
                       value={[form.config.rag.top_k]}
                       onValueChange={(v) => setSection("rag", { top_k: sliderValue(v) })}
-                      disabled={!form.config.rag.enabled}
                       className="py-2"
                     />
                   </Field>
@@ -554,11 +604,25 @@ export function BotEditor({
                       step={0.05}
                       value={[form.config.rag.min_similarity]}
                       onValueChange={(v) => setSection("rag", { min_similarity: sliderValue(v) })}
-                      disabled={!form.config.rag.enabled}
                       className="py-2"
                     />
                   </Field>
                 </div>
+                {editing && (
+                  <TestSearch
+                    tenantId={tenant.id}
+                    botId={bot!.id}
+                    topK={form.config.rag.top_k}
+                    minSimilarity={form.config.rag.min_similarity}
+                    disabledReason={
+                      embeddingProviderChanged
+                        ? "Save to switch the embedding provider; documents will be re-embedded before search uses it."
+                        : !hasKeyFor(embeddingProvider)
+                          ? `Add a ${PROVIDER_LABELS[embeddingProvider]} API key for this tenant to search.`
+                          : undefined
+                    }
+                  />
+                )}
               </TabsContent>
             </CardContent>
           </Card>

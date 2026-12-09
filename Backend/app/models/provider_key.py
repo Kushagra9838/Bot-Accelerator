@@ -12,6 +12,7 @@ class Provider(StrEnum):
     ANTHROPIC = "anthropic"
     OPENAI = "openai"
     GOOGLE = "google"
+    XAI = "xai"  # Grok; chat only (xAI has no embeddings API)
 
 
 class TenantProviderKey(UUIDPrimaryKeyMixin, TimestampMixin, Base):
@@ -20,7 +21,7 @@ class TenantProviderKey(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     __tablename__ = "tenant_provider_keys"
     __table_args__ = (
         UniqueConstraint("tenant_id", "provider"),
-        CheckConstraint("provider IN ('anthropic', 'openai', 'google')", name="provider"),
+        CheckConstraint("provider IN ('anthropic', 'openai', 'google', 'xai')", name="provider"),
     )
 
     tenant_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("tenants.id", ondelete="CASCADE"), index=True)

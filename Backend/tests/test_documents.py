@@ -14,11 +14,21 @@ pytestmark = pytest.mark.anyio
 TENANTS = f"{settings.api_v1_prefix}/admin/tenants"
 
 
+@pytest.fixture(autouse=True)
+def _embeddings(fake_embeddings):
+    return fake_embeddings
+
+
 @pytest.fixture
 async def bot(client, auth_headers):
     tenant = (
         await client.post(TENANTS, json={"name": f"Docs {uuid.uuid4().hex[:6]}"}, headers=auth_headers)
     ).json()
+    await client.put(
+        f"{TENANTS}/{tenant['id']}/provider-keys/openai",
+        json={"api_key": "sk-test-openai-0000"},
+        headers=auth_headers,
+    )
     bot = (
         await client.post(
             f"{TENANTS}/{tenant['id']}/bots",

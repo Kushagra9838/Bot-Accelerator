@@ -45,10 +45,13 @@ export function DocumentsSection({
   tenantId,
   botId,
   initialDocuments,
+  reloadSignal = 0,
 }: {
   tenantId: string;
   botId: string;
   initialDocuments: BotDocument[];
+  /** Bump to refetch, e.g. after a save that requeued documents for re-embedding. */
+  reloadSignal?: number;
 }) {
   const [documents, setDocuments] = useState(initialDocuments);
   const [uploading, startUpload] = useTransition();
@@ -56,6 +59,11 @@ export function DocumentsSection({
   const [deleting, setDeleting] = useState<BotDocument | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const hasPending = documents.some((d) => PENDING.includes(d.status));
+
+  useEffect(() => {
+    if (reloadSignal === 0) return;
+    fetchDocuments(tenantId, botId).then((result) => result.ok && setDocuments(result.data));
+  }, [reloadSignal, tenantId, botId]);
 
   // Poll while anything is queued or processing; stop once everything has settled.
   useEffect(() => {
@@ -168,7 +176,7 @@ export function DocumentsSection({
                   <MoreHorizontal />
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end">
-                  <DropdownMenuItem disabled={doc.status !== "ready"} onClick={() => setViewing(doc)}>
+                  <DropdownMenuItem disabled={doc.chunk_count === 0} onClick={() => setViewing(doc)}>
                     <ScrollText />
                     View text
                   </DropdownMenuItem>

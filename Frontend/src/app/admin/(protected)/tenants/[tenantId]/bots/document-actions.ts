@@ -3,7 +3,7 @@
 import { runAction } from "@/lib/actions";
 import { adminFetch } from "@/lib/auth/dal";
 import { documentsPath, listDocuments } from "@/lib/data/documents";
-import type { ActionResult, BotDocument, DocumentChunk, Page } from "@/lib/types";
+import type { ActionResult, BotDocument, DocumentChunk, Page, SearchResponse } from "@/lib/types";
 
 const docPath = (tenantId: string, botId: string, documentId: string) =>
   `${documentsPath(tenantId, botId)}/${encodeURIComponent(documentId)}`;
@@ -41,4 +41,21 @@ export async function reprocessDocument(
 
 export async function deleteDocument(tenantId: string, botId: string, documentId: string): Promise<ActionResult> {
   return runAction(() => adminFetch<undefined>(docPath(tenantId, botId, documentId), { method: "DELETE" }));
+}
+
+/** Runs retrieval with the given (possibly unsaved) top-k and minimum similarity. Uses the tenant's API key. */
+export async function searchBot(
+  tenantId: string,
+  botId: string,
+  query: string,
+  topK: number,
+  minSimilarity: number,
+): Promise<ActionResult<SearchResponse>> {
+  const path = `/admin/tenants/${encodeURIComponent(tenantId)}/bots/${encodeURIComponent(botId)}/search`;
+  return runAction(() =>
+    adminFetch<SearchResponse>(path, {
+      method: "POST",
+      body: JSON.stringify({ query, top_k: topK, min_similarity: minSimilarity }),
+    }),
+  );
 }

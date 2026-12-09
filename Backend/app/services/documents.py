@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.exceptions import ConflictError, InvalidInputError, NotFoundError
 from app.core.storage import get_storage
 from app.models import Admin, Bot, Document, DocumentChunk, DocumentStatus
+from app.services import embeddings
 from app.services.bots import get_bot
 from app.services.chunking import chunk_document
 from app.services.document_extraction import (
@@ -21,6 +22,7 @@ from app.services.document_extraction import (
     detect_file_type,
     extract,
 )
+from app.services.provider_keys import get_decrypted_key
 
 logger = logging.getLogger(__name__)
 
@@ -175,12 +177,18 @@ async def process_document(db: AsyncSession, document_id: uuid.UUID) -> None:
 
         await db.execute(delete(DocumentChunk).where(DocumentChunk.document_id == doc.id))
         db.add_all(chunks)
-        doc.status = DocumentStatus.READY
         doc.page_count = page_count
         doc.char_count = sum(len(s.text) for s in sections)
         doc.chunk_count = len(chunks)
+        # Save the extracted text first: if embedding fails, "View text" still works and reprocess retries.
+        await db.commit()
+
+        await _embed_chunks(db, doc, chunks)
+        doc.status = DocumentStatus.READY
         doc.processed_at = datetime.now(UTC)
         await db.commit()
+    except embeddings.EmbeddingError as e:
+        await _mark_failed(db, document_id, str(e), keep_chunks=True)
     except ExtractionError as e:
         await _mark_failed(db, document_id, str(e))
     except Exception:
@@ -188,16 +196,50 @@ async def process_document(db: AsyncSession, document_id: uuid.UUID) -> None:
         await _mark_failed(db, document_id, "Processing failed unexpectedly. Try reprocessing the document.")
 
 
-async def _mark_failed(db: AsyncSession, document_id: uuid.UUID, message: str) -> None:
+async def _embed_chunks(db: AsyncSession, doc: Document, chunks: list[DocumentChunk]) -> None:
+    """Embeds chunks with the bot's embedding provider and the tenant's own key."""
+    bot = await db.get(Bot, doc.bot_id)
+    provider = ((bot.config if bot else {}).get("rag") or {}).get("embedding_provider", "openai")
+    label = embeddings.PROVIDER_LABELS[provider]
+    api_key = await get_decrypted_key(db, doc.tenant_id, provider)
+    await db.commit()  # don't hold a transaction open during the API calls
+    if api_key is None:
+        raise embeddings.EmbeddingError(
+            f"Text extracted, but this tenant has no {label} API key for embeddings. Add it, then reprocess."
+        )
+    vectors = await embeddings.get_embedder(provider, api_key).embed_documents(
+        [(c.section, c.content) for c in chunks]
+    )
+    embeddings.validate_vectors(vectors, len(chunks))
+    model = embeddings.model_id(provider)
+    for chunk, vector in zip(chunks, vectors, strict=True):
+        chunk.embedding = vector
+        chunk.embedding_model = model
+
+
+async def _mark_failed(
+    db: AsyncSession, document_id: uuid.UUID, message: str, *, keep_chunks: bool = False
+) -> None:
     await db.rollback()
     doc = await db.get(Document, document_id)
     if doc is None:
         return
     doc.status = DocumentStatus.FAILED
     doc.error = message
-    doc.chunk_count = 0
-    await db.execute(delete(DocumentChunk).where(DocumentChunk.document_id == document_id))
+    if not keep_chunks:
+        doc.chunk_count = 0
+        await db.execute(delete(DocumentChunk).where(DocumentChunk.document_id == document_id))
     await db.commit()
+
+
+async def requeue_bot_documents(db: AsyncSession, bot_id: uuid.UUID) -> list[uuid.UUID]:
+    """Marks all of a bot's documents for reprocessing (e.g. after its embedding provider changed)."""
+    docs = list(await db.scalars(select(Document).where(Document.bot_id == bot_id)))
+    for doc in docs:
+        doc.status = DocumentStatus.UPLOADED
+        doc.error = None
+    await db.commit()
+    return [doc.id for doc in docs]
 
 
 async def purge_deleted_bot_documents(db: AsyncSession) -> int:

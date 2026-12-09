@@ -26,7 +26,7 @@ def keys_url(tenant_id, provider=""):
 
 async def test_set_list_and_never_return_key(client, auth_headers, tenant):
     r = await client.get(keys_url(tenant["id"]), headers=auth_headers)
-    assert [k["configured"] for k in r.json()] == [False, False, False]
+    assert [k["configured"] for k in r.json()] == [False, False, False, False]
 
     r = await client.put(
         keys_url(tenant["id"], "openai"), json={"api_key": f"  {SECRET}\n"}, headers=auth_headers
@@ -42,6 +42,7 @@ async def test_set_list_and_never_return_key(client, auth_headers, tenant):
         "anthropic": False,
         "openai": True,
         "google": False,
+        "xai": False,
     }
 
 

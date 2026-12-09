@@ -14,7 +14,7 @@ async def tenant(client, auth_headers):
     r = await client.post(TENANTS, json={"name": f"Bot Tenant {uuid.uuid4().hex[:6]}"}, headers=auth_headers)
     tenant = r.json()
     # Active bots need a provider key; give this tenant keys for every provider.
-    for provider in ("anthropic", "openai", "google"):
+    for provider in ("anthropic", "openai", "google", "xai"):
         await client.put(
             f"{TENANTS}/{tenant['id']}/provider-keys/{provider}",
             json={"api_key": f"test-key-{provider}-0000"},
@@ -45,6 +45,23 @@ async def test_google_provider_accepted(client, auth_headers, tenant):
     )
     assert r.status_code == 201
     assert r.json()["config"]["model"]["provider"] == "google"
+
+
+async def test_xai_grok_provider_accepted(client, auth_headers, tenant):
+    config = {"model": {"provider": "xai", "model": "grok-4.7"}}
+    r = await client.post(
+        bots_url(tenant["id"]), json={"name": "Grok", "config": config}, headers=auth_headers
+    )
+    assert r.status_code == 201 and r.json()["config"]["model"]["provider"] == "xai"
+
+
+async def test_xai_is_not_an_embedding_provider(client, auth_headers, tenant):
+    r = await client.post(
+        bots_url(tenant["id"]),
+        json={"name": "X", "config": {"rag": {"embedding_provider": "xai"}}},
+        headers=auth_headers,
+    )
+    assert r.status_code == 422
 
 
 async def test_create_bot_with_full_config(client, auth_headers, tenant):

@@ -47,6 +47,10 @@ class Settings(BaseSettings):
     s3_auto_create_bucket: bool = False  # local only; production buckets are provisioned separately
     max_upload_mb: int = 25
 
+    # Embedding provider endpoints (overridable for proxies or testing).
+    openai_base_url: str = "https://api.openai.com/v1"
+    gemini_base_url: str = "https://generativelanguage.googleapis.com/v1beta"
+
     @property
     def database_url(self) -> str:
         return (

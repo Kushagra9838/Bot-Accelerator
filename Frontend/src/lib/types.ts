@@ -20,11 +20,12 @@ export type TenantInput = {
 };
 
 export type BotStatus = "active" | "inactive";
-export type Provider = "anthropic" | "openai" | "google";
+export type Provider = "anthropic" | "openai" | "google" | "xai";
 export const PROVIDER_LABELS: Record<Provider, string> = {
   anthropic: "Anthropic",
   openai: "OpenAI",
   google: "Google Gemini",
+  xai: "xAI Grok",
 };
 
 /** Whether a tenant has stored its own key for a provider. The key itself is never sent to the frontend. */
@@ -46,7 +47,14 @@ export type BotConfig = {
     position: WidgetPosition;
   };
   embed: { allowed_domains: string[] };
-  rag: { enabled: boolean; top_k: number; min_similarity: number };
+  rag: { enabled: boolean; embedding_provider: EmbeddingProvider; top_k: number; min_similarity: number };
+};
+
+/** Anthropic and xAI have no embeddings API, so knowledge uses OpenAI or Gemini embeddings. */
+export type EmbeddingProvider = "openai" | "google";
+export const EMBEDDING_MODELS: Record<EmbeddingProvider, string> = {
+  openai: "text-embedding-3-small",
+  google: "gemini-embedding-2",
 };
 
 export type Bot = {
@@ -79,7 +87,7 @@ export const DEFAULT_BOT_CONFIG: BotConfig = {
     position: "bottom-right",
   },
   embed: { allowed_domains: [] },
-  rag: { enabled: false, top_k: 5, min_similarity: 0 },
+  rag: { enabled: false, embedding_provider: "openai", top_k: 5, min_similarity: 0 },
 };
 
 /** Result of a server action called from a client component. */
@@ -115,3 +123,14 @@ export type DocumentChunk = {
 /** Mirrors the backend's upload rules, for instant feedback before sending a file. */
 export const DOCUMENT_EXTENSIONS = [".pdf", ".docx", ".txt", ".md", ".markdown"];
 export const MAX_UPLOAD_MB = 25;
+
+export type SearchHit = {
+  document_id: string;
+  filename: string;
+  chunk_index: number;
+  page: number | null;
+  section: string | null;
+  content: string;
+  similarity: number;
+};
+export type SearchResponse = { results: SearchHit[]; embedding_model: string; top_k: number; min_similarity: number };
