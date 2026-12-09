@@ -32,6 +32,11 @@ class Settings(BaseSettings):
     admin_email: str = "admin@example.com"
     admin_password: str = "admin123"
 
+    # Master keys for encrypting tenant API keys at rest: "id:base64key[,id:base64key...]".
+    # The first entry encrypts new data; the rest are kept only to decrypt older data during rotation.
+    # Generate one with: python -c "import os,base64;print('v1:'+base64.urlsafe_b64encode(os.urandom(32)).decode())"
+    encryption_keys: str
+
     @property
     def database_url(self) -> str:
         return (

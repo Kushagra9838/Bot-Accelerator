@@ -1,6 +1,7 @@
 "use client";
 
-import { Loader2, Plus, RefreshCw, Save, Trash2, X } from "lucide-react";
+import { KeyRound, Loader2, Plus, RefreshCw, Save, Trash2, X } from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
@@ -9,6 +10,7 @@ import { ConfirmDialog } from "@/components/admin/confirm-dialog";
 import { CopyButton } from "@/components/admin/copy-button";
 import { FieldError } from "@/components/admin/field-error";
 import { type Crumb, PageHeader } from "@/components/admin/page-header";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -19,7 +21,15 @@ import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
-import { type Bot, type BotConfig, type BotInput, DEFAULT_BOT_CONFIG, type Tenant } from "@/lib/types";
+import {
+  type Bot,
+  type BotConfig,
+  type BotInput,
+  DEFAULT_BOT_CONFIG,
+  PROVIDER_LABELS,
+  type Provider,
+  type Tenant,
+} from "@/lib/types";
 
 import { createBot, deleteBot, rotateBotKey, updateBot } from "./actions";
 import { WidgetPreview } from "./widget-preview";
@@ -32,8 +42,14 @@ const TABS = [
   { value: "knowledge", label: "Knowledge", fields: ["config.rag"] },
 ] as const;
 
-const PROVIDERS = { anthropic: "Anthropic", openai: "OpenAI" };
-const ANTHROPIC_MODELS = ["claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-4-5-20251001"];
+
+// Suggestions only; any model ID the provider accepts can be typed. The first entry is the default
+// applied when switching provider.
+const MODEL_SUGGESTIONS: Record<BotConfig["model"]["provider"], string[]> = {
+  anthropic: ["claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-4-5-20251001"],
+  openai: ["gpt-6.1-terra", "gpt-6.2-sol", "gpt-6-luna", "gpt-5-nano"],
+  google: ["gemini-4-hydrogen", "gemini-4-neon", "gemini-4-carbon", "gemini-3.5-flash-lite"],
+};
 const BOT_STATUSES = { active: "Active", inactive: "Inactive" };
 const POSITIONS = { "bottom-right": "Bottom right", "bottom-left": "Bottom left" };
 
@@ -59,12 +75,27 @@ function normalize(input: BotInput): BotInput {
   };
 }
 
-export function BotEditor({ tenant, bot }: { tenant: Tenant; bot?: Bot }) {
+export function BotEditor({
+  tenant,
+  bot,
+  configuredProviders,
+}: {
+  tenant: Tenant;
+  bot?: Bot;
+  /** Providers this tenant has stored an API key for. A bot can only be active with a key. */
+  configuredProviders: Provider[];
+}) {
   const router = useRouter();
   const editing = Boolean(bot);
+  const hasKeyFor = (provider: Provider) => configuredProviders.includes(provider);
   const initial: BotInput = bot
     ? { name: bot.name, description: bot.description, status: bot.status, config: bot.config }
-    : { name: "", description: null, status: "active", config: DEFAULT_BOT_CONFIG };
+    : {
+        name: "",
+        description: null,
+        status: hasKeyFor(DEFAULT_BOT_CONFIG.model.provider) ? "active" : "inactive",
+        config: DEFAULT_BOT_CONFIG,
+      };
 
   const [form, setForm] = useState<BotInput>(initial);
   const [saved, setSaved] = useState<BotInput>(initial);
@@ -77,6 +108,8 @@ export function BotEditor({ tenant, bot }: { tenant: Tenant; bot?: Bot }) {
   const [saving, startSaving] = useTransition();
 
   const dirty = JSON.stringify(normalize(form)) !== JSON.stringify(normalize(saved));
+  const provider = form.config.model.provider;
+  const missingKey = !hasKeyFor(provider);
   const err = (path: string) => errors[path];
   const tabHasError = (fields: readonly string[]) =>
     Object.keys(errors).some((path) => fields.some((f) => path === f || path.startsWith(`${f}.`)));
@@ -173,6 +206,22 @@ export function BotEditor({ tenant, bot }: { tenant: Tenant; bot?: Bot }) {
         }
       />
 
+      {missingKey && (
+        <Alert>
+          <KeyRound />
+          <AlertTitle>No {PROVIDER_LABELS[provider]} API key for {tenant.name}</AlertTitle>
+          <AlertDescription>
+            <p>
+              This bot can be saved as inactive, but it can&apos;t be activated until the tenant&apos;s key is added.{" "}
+              <Link href={`/admin/tenants/${tenant.id}`} className="font-medium text-foreground underline underline-offset-4">
+                Add it on the tenant page
+              </Link>
+              .
+            </p>
+          </AlertDescription>
+        </Alert>
+      )}
+
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
         <Tabs value={tab} onValueChange={(v) => setTab(String(v))} className="gap-4">
           <TabsList className="w-full justify-start overflow-x-auto">
@@ -212,8 +261,9 @@ export function BotEditor({ tenant, bot }: { tenant: Tenant; bot?: Bot }) {
                     </SelectTrigger>
                     <SelectContent>
                       {Object.entries(BOT_STATUSES).map(([value, label]) => (
-                        <SelectItem key={value} value={value}>
+                        <SelectItem key={value} value={value} disabled={value === "active" && missingKey}>
                           {label}
+                          {value === "active" && missingKey && " (needs API key)"}
                         </SelectItem>
                       ))}
                     </SelectContent>
@@ -226,15 +276,24 @@ export function BotEditor({ tenant, bot }: { tenant: Tenant; bot?: Bot }) {
                 <div className="grid gap-5 sm:grid-cols-2">
                   <Field label="Provider" error={err("config.model.provider")}>
                     <Select
-                      items={PROVIDERS}
+                      items={PROVIDER_LABELS}
                       value={form.config.model.provider}
-                      onValueChange={(v) => v && setSection("model", { provider: v as BotConfig["model"]["provider"] })}
+                      onValueChange={(v) => {
+                        if (!v || v === form.config.model.provider) return;
+                        const next = v as Provider;
+                        // A model ID from another provider would never work, so switch to this provider's default.
+                        setSection("model", { provider: next, model: MODEL_SUGGESTIONS[next][0] });
+                        if (!hasKeyFor(next) && form.status === "active") {
+                          set("status", "inactive");
+                          toast.info(`Set to inactive: this tenant has no ${PROVIDER_LABELS[next]} API key.`);
+                        }
+                      }}
                     >
                       <SelectTrigger className="w-full">
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
-                        {Object.entries(PROVIDERS).map(([value, label]) => (
+                        {Object.entries(PROVIDER_LABELS).map(([value, label]) => (
                           <SelectItem key={value} value={value}>
                             {label}
                           </SelectItem>
@@ -245,14 +304,14 @@ export function BotEditor({ tenant, bot }: { tenant: Tenant; bot?: Bot }) {
                   <Field label="Model" htmlFor="bot-model" error={err("config.model.model")}>
                     <Input
                       id="bot-model"
-                      list={form.config.model.provider === "anthropic" ? "anthropic-models" : undefined}
+                      list="model-suggestions"
                       value={form.config.model.model}
                       onChange={(e) => setSection("model", { model: e.target.value })}
                       className="font-mono"
                       aria-invalid={!!err("config.model.model")}
                     />
-                    <datalist id="anthropic-models">
-                      {ANTHROPIC_MODELS.map((m) => (
+                    <datalist id="model-suggestions">
+                      {MODEL_SUGGESTIONS[form.config.model.provider].map((m) => (
                         <option key={m} value={m} />
                       ))}
                     </datalist>

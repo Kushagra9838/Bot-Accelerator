@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 
+import { configuredProviders } from "@/lib/data/provider-keys";
 import { getTenant } from "@/lib/data/tenants";
 
 import { BotEditor } from "../bot-editor";
@@ -19,6 +20,7 @@ export default function NewBotPage({ params }: Props) {
 }
 
 async function NewBot({ params }: Pick<Props, "params">) {
-  const tenant = await getTenant((await params).tenantId);
-  return <BotEditor tenant={tenant} />;
+  const { tenantId } = await params;
+  const [tenant, providers] = await Promise.all([getTenant(tenantId), configuredProviders(tenantId)]);
+  return <BotEditor tenant={tenant} configuredProviders={providers} />;
 }

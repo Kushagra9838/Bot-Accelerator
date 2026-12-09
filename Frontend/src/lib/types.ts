@@ -20,7 +20,20 @@ export type TenantInput = {
 };
 
 export type BotStatus = "active" | "inactive";
-export type Provider = "anthropic" | "openai";
+export type Provider = "anthropic" | "openai" | "google";
+export const PROVIDER_LABELS: Record<Provider, string> = {
+  anthropic: "Anthropic",
+  openai: "OpenAI",
+  google: "Google Gemini",
+};
+
+/** Whether a tenant has stored its own key for a provider. The key itself is never sent to the frontend. */
+export type ProviderKeyStatus = {
+  provider: Provider;
+  configured: boolean;
+  key_hint: string | null;
+  updated_at: string | null;
+};
 export type WidgetPosition = "bottom-right" | "bottom-left";
 
 export type BotConfig = {

@@ -9,7 +9,7 @@ from app.models import BotStatus
 
 # ---------- reusable field types (shared by full and partial models) ----------
 
-Provider = Literal["anthropic", "openai"]
+Provider = Literal["anthropic", "openai", "google"]
 ModelName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
 SystemPrompt = Annotated[str, Field(max_length=20_000)]
 Temperature = Annotated[float, Field(ge=0.0, le=1.0)]

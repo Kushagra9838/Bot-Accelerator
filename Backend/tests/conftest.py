@@ -3,6 +3,7 @@ import os
 # Point the app at a separate test database before anything imports settings.
 os.environ["POSTGRES_DB"] = "bot_test"
 os.environ["REDIS_URL"] = "redis://localhost:6380/1"
+os.environ["ENCRYPTION_KEYS"] = "test:" + __import__("base64").urlsafe_b64encode(b"0" * 32).decode()
 
 import uuid  # noqa: E402
 

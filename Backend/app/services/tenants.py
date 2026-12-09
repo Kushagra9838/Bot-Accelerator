@@ -2,12 +2,12 @@ import re
 import uuid
 from datetime import UTC, datetime
 
-from sqlalchemy import func, or_, select, update
+from sqlalchemy import delete, func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.exceptions import ConflictError, InvalidInputError, NotFoundError
-from app.models import Bot, Tenant, TenantStatus
+from app.models import Bot, Tenant, TenantProviderKey, TenantStatus
 from app.schemas.tenant import TenantCreate, TenantUpdate
 
 
@@ -85,11 +85,13 @@ async def update_tenant(db: AsyncSession, tenant_id: uuid.UUID, data: TenantUpda
 
 
 async def delete_tenant(db: AsyncSession, tenant_id: uuid.UUID) -> None:
-    """Soft-deletes the tenant and all of its bots."""
+    """Soft-deletes the tenant and all of its bots, and destroys its API keys."""
     tenant = await get_tenant(db, tenant_id)
     now = datetime.now(UTC)
     tenant.deleted_at = now
     await db.execute(
         update(Bot).where(Bot.tenant_id == tenant.id, Bot.deleted_at.is_(None)).values(deleted_at=now)
     )
+    # Secrets aren't soft-deleted: a deleted tenant's API keys are removed for good.
+    await db.execute(delete(TenantProviderKey).where(TenantProviderKey.tenant_id == tenant.id))
     await db.commit()

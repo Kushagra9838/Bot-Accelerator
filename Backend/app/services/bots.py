@@ -3,11 +3,25 @@ import uuid
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.exceptions import NotFoundError
+from app.core.exceptions import ConflictError, NotFoundError
 from app.core.security import generate_public_key
 from app.models import Bot, BotStatus
 from app.schemas.bot import BotConfig, BotCreate, BotUpdate
+from app.services.provider_keys import configured_providers
 from app.services.tenants import get_tenant
+
+PROVIDER_LABELS = {"anthropic": "Anthropic", "openai": "OpenAI", "google": "Google Gemini"}
+
+
+async def _ensure_key_for_active(db: AsyncSession, tenant_id: uuid.UUID, status: str, config: dict) -> None:
+    """An active bot must have a tenant API key for its provider."""
+    if status != BotStatus.ACTIVE:
+        return
+    provider = config["model"]["provider"]
+    if provider not in await configured_providers(db, tenant_id):
+        raise ConflictError(
+            f"Add a {PROVIDER_LABELS.get(provider, provider)} API key for this tenant before activating this bot"
+        )
 
 
 def _merge_config(current: dict, patch: dict) -> dict:
@@ -20,13 +34,15 @@ def _merge_config(current: dict, patch: dict) -> dict:
 
 async def create_bot(db: AsyncSession, tenant_id: uuid.UUID, data: BotCreate) -> Bot:
     await get_tenant(db, tenant_id)
+    config = data.config.model_dump(mode="json")
+    await _ensure_key_for_active(db, tenant_id, data.status, config)
     bot = Bot(
         tenant_id=tenant_id,
         name=data.name,
         description=data.description,
         status=data.status,
         public_key=generate_public_key(),
-        config=data.config.model_dump(mode="json"),
+        config=config,
     )
     db.add(bot)
     await db.commit()
@@ -72,6 +88,7 @@ async def update_bot(db: AsyncSession, tenant_id: uuid.UUID, bot_id: uuid.UUID, 
         bot.config = _merge_config(bot.config, changes.pop("config"))
     for field, value in changes.items():
         setattr(bot, field, value)
+    await _ensure_key_for_active(db, tenant_id, bot.status, bot.config)
     await db.commit()
     await db.refresh(bot)
     return bot

@@ -25,7 +25,7 @@ export async function runAction<T>(fn: () => Promise<T>): Promise<ActionResult<T
   } catch (error) {
     unstable_rethrow(error); // let redirect() / notFound() through
     if (error instanceof ApiError) {
-      if (error.status === 422) {
+      if (error.status === 422 && Array.isArray(error.data)) {
         return { ok: false, error: "Please fix the highlighted fields.", fieldErrors: fieldErrorsFrom(error.data) };
       }
       return { ok: false, error: error.detail };

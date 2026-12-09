@@ -12,11 +12,13 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { listBots } from "@/lib/data/bots";
+import { listProviderKeys } from "@/lib/data/provider-keys";
 import { getTenant } from "@/lib/data/tenants";
 import { formatDate, formatDateTime } from "@/lib/format";
 import { PAGE_SIZE, parseListParams } from "@/lib/list-params";
 
 import { TenantActions } from "../tenant-actions";
+import { ProviderKeysCard } from "./provider-keys-card";
 
 export const metadata: Metadata = { title: "Tenant · BOT Admin" };
 
@@ -29,6 +31,10 @@ export default function TenantPage({ params, searchParams }: Props) {
     <>
       <Suspense fallback={<HeaderSkeleton />}>
         <TenantOverview params={params} />
+      </Suspense>
+
+      <Suspense fallback={<Skeleton className="h-52 rounded-xl" />}>
+        <ProviderKeys params={params} />
       </Suspense>
 
       <section className="flex flex-col gap-4">
@@ -87,6 +93,15 @@ async function TenantOverview({ params }: Pick<Props, "params">) {
       </Card>
     </>
   );
+}
+
+async function ProviderKeys({ params }: Pick<Props, "params">) {
+  const { tenantId } = await params;
+  const keys = (await listProviderKeys(tenantId)).map((key) => ({
+    ...key,
+    updatedLabel: key.updated_at ? formatDateTime(key.updated_at) : null,
+  }));
+  return <ProviderKeysCard tenantId={tenantId} keys={keys} />;
 }
 
 async function NewBotButton({ params }: Pick<Props, "params">) {

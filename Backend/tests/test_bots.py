@@ -12,7 +12,15 @@ TENANTS = f"{settings.api_v1_prefix}/admin/tenants"
 @pytest.fixture
 async def tenant(client, auth_headers):
     r = await client.post(TENANTS, json={"name": f"Bot Tenant {uuid.uuid4().hex[:6]}"}, headers=auth_headers)
-    return r.json()
+    tenant = r.json()
+    # Active bots need a provider key; give this tenant keys for every provider.
+    for provider in ("anthropic", "openai", "google"):
+        await client.put(
+            f"{TENANTS}/{tenant['id']}/provider-keys/{provider}",
+            json={"api_key": f"test-key-{provider}-0000"},
+            headers=auth_headers,
+        )
+    return tenant
 
 
 def bots_url(tenant_id):
@@ -28,6 +36,15 @@ async def test_create_bot_with_default_config(client, auth_headers, tenant):
     assert bot["config"]["widget"]["position"] == "bottom-right"
     assert bot["config"]["embed"]["allowed_domains"] == []
     assert bot["config"]["rag"]["enabled"] is False
+
+
+async def test_google_provider_accepted(client, auth_headers, tenant):
+    config = {"model": {"provider": "google", "model": "gemini-4-hydrogen"}}
+    r = await client.post(
+        bots_url(tenant["id"]), json={"name": "Gem", "config": config}, headers=auth_headers
+    )
+    assert r.status_code == 201
+    assert r.json()["config"]["model"]["provider"] == "google"
 
 
 async def test_create_bot_with_full_config(client, auth_headers, tenant):
