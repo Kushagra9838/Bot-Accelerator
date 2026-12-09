@@ -1,0 +1,75 @@
+// Shapes returned by the FastAPI backend. Safe to import from client components.
+
+export type Page<T> = { items: T[]; total: number; limit: number; offset: number };
+
+export type TenantStatus = "active" | "suspended";
+export type Tenant = {
+  id: string;
+  name: string;
+  slug: string;
+  contact_email: string | null;
+  status: TenantStatus;
+  created_at: string;
+  updated_at: string;
+};
+export type TenantInput = {
+  name: string;
+  slug?: string;
+  contact_email: string | null;
+  status: TenantStatus;
+};
+
+export type BotStatus = "active" | "inactive";
+export type Provider = "anthropic" | "openai";
+export type WidgetPosition = "bottom-right" | "bottom-left";
+
+export type BotConfig = {
+  model: { provider: Provider; model: string; system_prompt: string; temperature: number; max_tokens: number };
+  widget: {
+    display_name: string | null;
+    welcome_message: string;
+    primary_color: string;
+    avatar_url: string | null;
+    position: WidgetPosition;
+  };
+  embed: { allowed_domains: string[] };
+  rag: { enabled: boolean; top_k: number; min_similarity: number };
+};
+
+export type Bot = {
+  id: string;
+  tenant_id: string;
+  name: string;
+  description: string | null;
+  status: BotStatus;
+  public_key: string;
+  config: BotConfig;
+  created_at: string;
+  updated_at: string;
+};
+export type BotInput = Pick<Bot, "name" | "description" | "status" | "config">;
+
+/** Same defaults as the backend's BotConfig. */
+export const DEFAULT_BOT_CONFIG: BotConfig = {
+  model: {
+    provider: "anthropic",
+    model: "claude-sonnet-5-5",
+    system_prompt: "You are a helpful assistant.",
+    temperature: 0.7,
+    max_tokens: 1024,
+  },
+  widget: {
+    display_name: null,
+    welcome_message: "Hi! How can I help you today?",
+    primary_color: "#2563eb",
+    avatar_url: null,
+    position: "bottom-right",
+  },
+  embed: { allowed_domains: [] },
+  rag: { enabled: false, top_k: 5, min_similarity: 0 },
+};
+
+/** Result of a server action called from a client component. */
+export type ActionResult<T = undefined> =
+  | { ok: true; data: T }
+  | { ok: false; error: string; fieldErrors?: Record<string, string> };

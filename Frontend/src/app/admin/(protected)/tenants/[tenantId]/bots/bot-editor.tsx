@@ -1,0 +1,547 @@
+"use client";
+
+import { Loader2, Plus, RefreshCw, Save, Trash2, X } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { useState, useTransition } from "react";
+import { toast } from "sonner";
+
+import { ConfirmDialog } from "@/components/admin/confirm-dialog";
+import { CopyButton } from "@/components/admin/copy-button";
+import { FieldError } from "@/components/admin/field-error";
+import { type Crumb, PageHeader } from "@/components/admin/page-header";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Slider } from "@/components/ui/slider";
+import { Switch } from "@/components/ui/switch";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Textarea } from "@/components/ui/textarea";
+import { type Bot, type BotConfig, type BotInput, DEFAULT_BOT_CONFIG, type Tenant } from "@/lib/types";
+
+import { createBot, deleteBot, rotateBotKey, updateBot } from "./actions";
+import { WidgetPreview } from "./widget-preview";
+
+const TABS = [
+  { value: "general", label: "General", fields: ["name", "description", "status"] },
+  { value: "model", label: "Model", fields: ["config.model"] },
+  { value: "widget", label: "Widget", fields: ["config.widget"] },
+  { value: "embed", label: "Embed", fields: ["config.embed"] },
+  { value: "knowledge", label: "Knowledge", fields: ["config.rag"] },
+] as const;
+
+const PROVIDERS = { anthropic: "Anthropic", openai: "OpenAI" };
+const ANTHROPIC_MODELS = ["claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-4-5-20251001"];
+const BOT_STATUSES = { active: "Active", inactive: "Inactive" };
+const POSITIONS = { "bottom-right": "Bottom right", "bottom-left": "Bottom left" };
+
+// Mirrors the backend's allowed_domains validation.
+const DOMAIN_RE = /^(\*\.)?[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*(:\d{1,5})?$/;
+
+const sliderValue = (value: number | readonly number[]) => (Array.isArray(value) ? value[0] : value) as number;
+
+/** Empty optional strings are sent as null, matching the API's "not set". */
+function normalize(input: BotInput): BotInput {
+  return {
+    ...input,
+    name: input.name.trim(),
+    description: input.description?.trim() || null,
+    config: {
+      ...input.config,
+      widget: {
+        ...input.config.widget,
+        display_name: input.config.widget.display_name?.trim() || null,
+        avatar_url: input.config.widget.avatar_url?.trim() || null,
+      },
+    },
+  };
+}
+
+export function BotEditor({ tenant, bot }: { tenant: Tenant; bot?: Bot }) {
+  const router = useRouter();
+  const editing = Boolean(bot);
+  const initial: BotInput = bot
+    ? { name: bot.name, description: bot.description, status: bot.status, config: bot.config }
+    : { name: "", description: null, status: "active", config: DEFAULT_BOT_CONFIG };
+
+  const [form, setForm] = useState<BotInput>(initial);
+  const [saved, setSaved] = useState<BotInput>(initial);
+  const [publicKey, setPublicKey] = useState(bot?.public_key);
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [tab, setTab] = useState<string>("general");
+  const [domainDraft, setDomainDraft] = useState("");
+  const [domainError, setDomainError] = useState<string>();
+  const [confirm, setConfirm] = useState<"rotate" | "delete" | null>(null);
+  const [saving, startSaving] = useTransition();
+
+  const dirty = JSON.stringify(normalize(form)) !== JSON.stringify(normalize(saved));
+  const err = (path: string) => errors[path];
+  const tabHasError = (fields: readonly string[]) =>
+    Object.keys(errors).some((path) => fields.some((f) => path === f || path.startsWith(`${f}.`)));
+
+  function set<K extends keyof BotInput>(key: K, value: BotInput[K]) {
+    setForm((f) => ({ ...f, [key]: value }));
+  }
+  function setSection<S extends keyof BotConfig>(section: S, patch: Partial<BotConfig[S]>) {
+    setForm((f) => ({ ...f, config: { ...f.config, [section]: { ...f.config[section], ...patch } } }));
+  }
+
+  function addDomain() {
+    const domain = domainDraft.trim().toLowerCase();
+    if (!domain) return;
+    if (!DOMAIN_RE.test(domain)) {
+      setDomainError("Use a hostname like example.com, *.example.com or localhost:3000 (no https:// or paths).");
+      return;
+    }
+    const domains = form.config.embed.allowed_domains;
+    if (!domains.includes(domain)) setSection("embed", { allowed_domains: [...domains, domain] });
+    setDomainDraft("");
+    setDomainError(undefined);
+  }
+
+  function save() {
+    const input = normalize(form);
+    startSaving(async () => {
+      const result = editing ? await updateBot(tenant.id, bot!.id, input) : await createBot(tenant.id, input);
+      if (!result.ok) {
+        const fieldErrors = result.fieldErrors ?? {};
+        setErrors(fieldErrors);
+        const firstBad = TABS.find((t) => Object.keys(fieldErrors).some((p) => t.fields.some((f) => p.startsWith(f))));
+        if (firstBad) setTab(firstBad.value);
+        toast.error(result.error);
+        return;
+      }
+      setErrors({});
+      if (editing) {
+        const next = { name: result.data.name, description: result.data.description, status: result.data.status, config: result.data.config };
+        setForm(next);
+        setSaved(next);
+        toast.success("Bot saved");
+      } else {
+        toast.success(`Bot “${result.data.name}” created`);
+        router.push(`/admin/tenants/${tenant.id}/bots/${result.data.id}`);
+      }
+    });
+  }
+
+  async function rotate() {
+    const result = await rotateBotKey(tenant.id, bot!.id);
+    if (!result.ok) {
+      toast.error(result.error);
+      return false;
+    }
+    setPublicKey(result.data.public_key);
+    toast.success("New public key issued");
+  }
+
+  async function remove() {
+    const result = await deleteBot(tenant.id, bot!.id, `/admin/tenants/${tenant.id}`);
+    if (!result.ok) {
+      toast.error(result.error);
+      return false;
+    }
+    toast.success(`Bot “${bot!.name}” deleted`);
+  }
+
+  const crumbs: Crumb[] = [
+    { label: "Tenants", href: "/admin/tenants" },
+    { label: tenant.name, href: `/admin/tenants/${tenant.id}` },
+    { label: editing ? bot!.name : "New bot" },
+  ];
+
+  return (
+    <>
+      <PageHeader
+        crumbs={crumbs}
+        title={editing ? form.name || bot!.name : "New bot"}
+        description={editing ? `Bot for ${tenant.name}` : `Create a bot for ${tenant.name}. You can change everything later.`}
+        actions={
+          <>
+            {editing && (
+              <Button variant="destructive" onClick={() => setConfirm("delete")} disabled={saving}>
+                <Trash2 />
+                Delete
+              </Button>
+            )}
+            <Button onClick={save} disabled={saving || (editing && !dirty)}>
+              {saving ? <Loader2 className="animate-spin" /> : <Save />}
+              {editing ? "Save changes" : "Create bot"}
+            </Button>
+          </>
+        }
+      />
+
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
+        <Tabs value={tab} onValueChange={(v) => setTab(String(v))} className="gap-4">
+          <TabsList className="w-full justify-start overflow-x-auto">
+            {TABS.map((t) => (
+              <TabsTrigger key={t.value} value={t.value} className="flex-none">
+                {t.label}
+                {tabHasError(t.fields) && <span className="size-1.5 rounded-full bg-destructive" aria-label="has errors" />}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+
+          <Card>
+            <CardContent>
+              {/* ---------- General ---------- */}
+              <TabsContent value="general" className="flex flex-col gap-5">
+                <Field label="Name" htmlFor="bot-name" error={err("name")}>
+                  <Input
+                    id="bot-name"
+                    value={form.name}
+                    onChange={(e) => set("name", e.target.value)}
+                    placeholder="Support assistant"
+                    aria-invalid={!!err("name")}
+                  />
+                </Field>
+                <Field label="Description" htmlFor="bot-description" error={err("description")} hint="Internal note, not shown to visitors.">
+                  <Textarea
+                    id="bot-description"
+                    value={form.description ?? ""}
+                    onChange={(e) => set("description", e.target.value)}
+                    rows={3}
+                  />
+                </Field>
+                <Field label="Status" error={err("status")} hint="Inactive bots keep their settings but won't answer visitors.">
+                  <Select items={BOT_STATUSES} value={form.status} onValueChange={(v) => v && set("status", v as BotInput["status"])}>
+                    <SelectTrigger className="w-48">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {Object.entries(BOT_STATUSES).map(([value, label]) => (
+                        <SelectItem key={value} value={value}>
+                          {label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </Field>
+              </TabsContent>
+
+              {/* ---------- Model ---------- */}
+              <TabsContent value="model" className="flex flex-col gap-5">
+                <div className="grid gap-5 sm:grid-cols-2">
+                  <Field label="Provider" error={err("config.model.provider")}>
+                    <Select
+                      items={PROVIDERS}
+                      value={form.config.model.provider}
+                      onValueChange={(v) => v && setSection("model", { provider: v as BotConfig["model"]["provider"] })}
+                    >
+                      <SelectTrigger className="w-full">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {Object.entries(PROVIDERS).map(([value, label]) => (
+                          <SelectItem key={value} value={value}>
+                            {label}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </Field>
+                  <Field label="Model" htmlFor="bot-model" error={err("config.model.model")}>
+                    <Input
+                      id="bot-model"
+                      list={form.config.model.provider === "anthropic" ? "anthropic-models" : undefined}
+                      value={form.config.model.model}
+                      onChange={(e) => setSection("model", { model: e.target.value })}
+                      className="font-mono"
+                      aria-invalid={!!err("config.model.model")}
+                    />
+                    <datalist id="anthropic-models">
+                      {ANTHROPIC_MODELS.map((m) => (
+                        <option key={m} value={m} />
+                      ))}
+                    </datalist>
+                  </Field>
+                </div>
+                <Field
+                  label="System prompt"
+                  htmlFor="bot-prompt"
+                  error={err("config.model.system_prompt")}
+                  hint={`${form.config.model.system_prompt.length.toLocaleString()} / 20,000 characters`}
+                >
+                  <Textarea
+                    id="bot-prompt"
+                    value={form.config.model.system_prompt}
+                    onChange={(e) => setSection("model", { system_prompt: e.target.value })}
+                    rows={8}
+                    className="font-mono text-sm"
+                  />
+                </Field>
+                <div className="grid gap-5 sm:grid-cols-2">
+                  <Field
+                    label={`Temperature · ${form.config.model.temperature.toFixed(2)}`}
+                    error={err("config.model.temperature")}
+                    hint="Lower is more focused, higher is more creative."
+                  >
+                    <Slider
+                      min={0}
+                      max={1}
+                      step={0.05}
+                      value={[form.config.model.temperature]}
+                      onValueChange={(v) => setSection("model", { temperature: sliderValue(v) })}
+                      className="py-2"
+                    />
+                  </Field>
+                  <Field label="Max tokens" htmlFor="bot-max-tokens" error={err("config.model.max_tokens")} hint="Upper limit for each reply (1–64,000).">
+                    <Input
+                      id="bot-max-tokens"
+                      type="number"
+                      min={1}
+                      max={64000}
+                      value={Number.isFinite(form.config.model.max_tokens) ? form.config.model.max_tokens : ""}
+                      onChange={(e) => setSection("model", { max_tokens: e.target.valueAsNumber })}
+                      aria-invalid={!!err("config.model.max_tokens")}
+                    />
+                  </Field>
+                </div>
+              </TabsContent>
+
+              {/* ---------- Widget ---------- */}
+              <TabsContent value="widget" className="flex flex-col gap-5">
+                <Field label="Display name" htmlFor="bot-display-name" error={err("config.widget.display_name")} hint="Shown in the widget header. Defaults to the bot name.">
+                  <Input
+                    id="bot-display-name"
+                    value={form.config.widget.display_name ?? ""}
+                    onChange={(e) => setSection("widget", { display_name: e.target.value })}
+                    placeholder={form.name || "Bot name"}
+                  />
+                </Field>
+                <Field label="Welcome message" htmlFor="bot-welcome" error={err("config.widget.welcome_message")}>
+                  <Textarea
+                    id="bot-welcome"
+                    value={form.config.widget.welcome_message}
+                    onChange={(e) => setSection("widget", { welcome_message: e.target.value })}
+                    rows={3}
+                  />
+                </Field>
+                <div className="grid gap-5 sm:grid-cols-2">
+                  <Field label="Primary colour" htmlFor="bot-color" error={err("config.widget.primary_color")}>
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="color"
+                        aria-label="Pick colour"
+                        value={/^#[0-9a-f]{6}$/i.test(form.config.widget.primary_color) ? form.config.widget.primary_color : "#2563eb"}
+                        onChange={(e) => setSection("widget", { primary_color: e.target.value })}
+                        className="h-8 w-10 cursor-pointer rounded-md border bg-transparent p-0.5"
+                      />
+                      <Input
+                        id="bot-color"
+                        value={form.config.widget.primary_color}
+                        onChange={(e) => setSection("widget", { primary_color: e.target.value })}
+                        className="font-mono"
+                        aria-invalid={!!err("config.widget.primary_color")}
+                      />
+                    </div>
+                  </Field>
+                  <Field label="Position" error={err("config.widget.position")}>
+                    <Select
+                      items={POSITIONS}
+                      value={form.config.widget.position}
+                      onValueChange={(v) => v && setSection("widget", { position: v as BotConfig["widget"]["position"] })}
+                    >
+                      <SelectTrigger className="w-full">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {Object.entries(POSITIONS).map(([value, label]) => (
+                          <SelectItem key={value} value={value}>
+                            {label}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </Field>
+                </div>
+                <Field label="Avatar URL" htmlFor="bot-avatar" error={err("config.widget.avatar_url")} hint="Optional. Square image, served over HTTPS.">
+                  <Input
+                    id="bot-avatar"
+                    type="url"
+                    value={form.config.widget.avatar_url ?? ""}
+                    onChange={(e) => setSection("widget", { avatar_url: e.target.value })}
+                    placeholder="https://…"
+                    aria-invalid={!!err("config.widget.avatar_url")}
+                  />
+                </Field>
+              </TabsContent>
+
+              {/* ---------- Embed ---------- */}
+              <TabsContent value="embed" className="flex flex-col gap-6">
+                <Field
+                  label="Allowed domains"
+                  error={domainError ?? err("config.embed.allowed_domains")}
+                  hint="Only these sites can load the widget. Leave empty to block all sites."
+                >
+                  <div className="flex gap-2">
+                    <Input
+                      value={domainDraft}
+                      onChange={(e) => {
+                        setDomainDraft(e.target.value);
+                        setDomainError(undefined);
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") {
+                          e.preventDefault();
+                          addDomain();
+                        }
+                      }}
+                      placeholder="example.com"
+                      className="font-mono"
+                      aria-label="Domain to allow"
+                    />
+                    <Button type="button" variant="outline" onClick={addDomain}>
+                      <Plus />
+                      Add
+                    </Button>
+                  </div>
+                  {form.config.embed.allowed_domains.length > 0 && (
+                    <ul className="flex flex-wrap gap-2 pt-1">
+                      {form.config.embed.allowed_domains.map((domain) => (
+                        <li key={domain}>
+                          <Badge variant="secondary" className="gap-1 py-0.5 pr-1 font-mono">
+                            {domain}
+                            <button
+                              type="button"
+                              aria-label={`Remove ${domain}`}
+                              className="rounded-sm p-0.5 hover:bg-foreground/10"
+                              onClick={() =>
+                                setSection("embed", {
+                                  allowed_domains: form.config.embed.allowed_domains.filter((d) => d !== domain),
+                                })
+                              }
+                            >
+                              <X className="size-3" />
+                            </button>
+                          </Badge>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </Field>
+
+                <div className="flex flex-col gap-2">
+                  <Label>Public key</Label>
+                  {editing && publicKey ? (
+                    <>
+                      <div className="flex items-center gap-2">
+                        <Input value={publicKey} readOnly className="font-mono" aria-label="Public key" />
+                        <CopyButton value={publicKey} label="Copy public key" />
+                        <Button type="button" variant="outline" onClick={() => setConfirm("rotate")}>
+                          <RefreshCw />
+                          Rotate
+                        </Button>
+                      </div>
+                      <p className="text-xs text-muted-foreground">
+                        Identifies this bot to the chat widget. It&apos;s safe to expose on websites.
+                      </p>
+                    </>
+                  ) : (
+                    <p className="text-sm text-muted-foreground">Generated when the bot is created.</p>
+                  )}
+                </div>
+              </TabsContent>
+
+              {/* ---------- Knowledge ---------- */}
+              <TabsContent value="knowledge" className="flex flex-col gap-6">
+                <div className="flex items-start justify-between gap-4 rounded-lg border p-4">
+                  <div className="flex flex-col gap-1">
+                    <Label htmlFor="rag-enabled">Use knowledge base</Label>
+                    <p className="text-xs text-muted-foreground">
+                      Answer using the tenant&apos;s documents. Document upload is coming in a later release.
+                    </p>
+                  </div>
+                  <Switch
+                    id="rag-enabled"
+                    checked={form.config.rag.enabled}
+                    onCheckedChange={(checked) => setSection("rag", { enabled: checked })}
+                  />
+                </div>
+                <div className="grid gap-6 sm:grid-cols-2">
+                  <Field label={`Results to retrieve · ${form.config.rag.top_k}`} error={err("config.rag.top_k")} hint="How many document chunks to include (1–20).">
+                    <Slider
+                      min={1}
+                      max={20}
+                      step={1}
+                      value={[form.config.rag.top_k]}
+                      onValueChange={(v) => setSection("rag", { top_k: sliderValue(v) })}
+                      disabled={!form.config.rag.enabled}
+                      className="py-2"
+                    />
+                  </Field>
+                  <Field
+                    label={`Minimum similarity · ${form.config.rag.min_similarity.toFixed(2)}`}
+                    error={err("config.rag.min_similarity")}
+                    hint="Ignore chunks less relevant than this."
+                  >
+                    <Slider
+                      min={0}
+                      max={1}
+                      step={0.05}
+                      value={[form.config.rag.min_similarity]}
+                      onValueChange={(v) => setSection("rag", { min_similarity: sliderValue(v) })}
+                      disabled={!form.config.rag.enabled}
+                      className="py-2"
+                    />
+                  </Field>
+                </div>
+              </TabsContent>
+            </CardContent>
+          </Card>
+        </Tabs>
+
+        <aside className="flex flex-col gap-2 lg:sticky lg:top-16">
+          <div className="text-sm font-medium">Widget preview</div>
+          <WidgetPreview botName={form.name} widget={form.config.widget} />
+        </aside>
+      </div>
+
+      {editing && (
+        <>
+          <ConfirmDialog
+            open={confirm === "rotate"}
+            onOpenChange={(open) => !open && setConfirm(null)}
+            title="Rotate public key?"
+            description="Websites using the current key will stop loading this bot until they're updated with the new one."
+            confirmLabel="Rotate key"
+            onConfirm={rotate}
+          />
+          <ConfirmDialog
+            open={confirm === "delete"}
+            onOpenChange={(open) => !open && setConfirm(null)}
+            title={`Delete ${bot!.name}?`}
+            description="The bot is removed from the admin console and its public key stops working."
+            confirmLabel="Delete bot"
+            destructive
+            onConfirm={remove}
+          />
+        </>
+      )}
+    </>
+  );
+}
+
+function Field({
+  label,
+  htmlFor,
+  error,
+  hint,
+  children,
+}: {
+  label: string;
+  htmlFor?: string;
+  error?: string;
+  hint?: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="flex flex-col gap-2">
+      <Label htmlFor={htmlFor}>{label}</Label>
+      {children}
+      {error ? <FieldError message={error} /> : hint && <p className="text-xs text-muted-foreground">{hint}</p>}
+    </div>
+  );
+}

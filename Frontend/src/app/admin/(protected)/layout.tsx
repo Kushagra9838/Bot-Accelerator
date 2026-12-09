@@ -1,40 +1,36 @@
-import { LogOut } from "lucide-react";
 import { Suspense } from "react";
 
-import { logout } from "@/app/admin/actions";
-import { Button } from "@/components/ui/button";
+import { AppSidebar } from "@/components/admin/app-sidebar";
+import { Separator } from "@/components/ui/separator";
+import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
+import { TooltipProvider } from "@/components/ui/tooltip";
 import { getCurrentAdmin } from "@/lib/auth/dal";
 
 export default function ProtectedLayout({ children }: LayoutProps<"/admin">) {
   return (
-    <div className="flex flex-1 flex-col">
-      <header className="border-b">
-        <div className="mx-auto flex h-14 w-full max-w-6xl items-center justify-between px-4">
-          <div className="flex items-center gap-2 text-sm font-semibold tracking-tight">
-            <span className="flex size-7 items-center justify-center rounded-md bg-primary text-primary-foreground">
-              B
-            </span>
-            BOT Admin
-          </div>
-          <div className="flex items-center gap-3">
-            <Suspense fallback={<span className="h-4 w-32 animate-pulse rounded bg-muted" />}>
+    <TooltipProvider>
+      <SidebarProvider>
+        <AppSidebar
+          account={
+            <Suspense fallback={<span className="inline-block h-3 w-32 animate-pulse rounded bg-muted" />}>
               <AdminEmail />
             </Suspense>
-            <form action={logout}>
-              <Button type="submit" variant="outline" size="sm">
-                <LogOut />
-                Sign out
-              </Button>
-            </form>
-          </div>
-        </div>
-      </header>
-      <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8">{children}</main>
-    </div>
+          }
+        />
+        <SidebarInset>
+          <header className="sticky top-0 z-10 flex h-12 shrink-0 items-center gap-2 border-b bg-background/95 px-4 backdrop-blur">
+            <SidebarTrigger className="-ml-1" />
+            <Separator orientation="vertical" className="mr-2 data-vertical:h-4" />
+            <span className="text-sm text-muted-foreground">Admin console</span>
+          </header>
+          <div className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-6 px-4 py-6 md:px-6">{children}</div>
+        </SidebarInset>
+      </SidebarProvider>
+    </TooltipProvider>
   );
 }
 
 async function AdminEmail() {
   const admin = await getCurrentAdmin();
-  return <span className="hidden text-sm text-muted-foreground sm:inline">{admin.email}</span>;
+  return <>{admin.email}</>;
 }

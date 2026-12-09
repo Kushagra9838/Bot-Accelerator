@@ -6,6 +6,8 @@ export class ApiError extends Error {
   constructor(
     public status: number,
     public detail: string,
+    /** Raw `detail` from the response, e.g. FastAPI's list of validation errors. */
+    public data?: unknown,
   ) {
     super(detail);
     this.name = "ApiError";
@@ -27,13 +29,14 @@ export async function apiFetch<T>(path: string, { token, headers, ...init }: Api
 
   if (!res.ok) {
     let detail = res.statusText;
+    let data: unknown;
     try {
-      const body = await res.json();
-      detail = typeof body.detail === "string" ? body.detail : JSON.stringify(body.detail);
+      data = (await res.json()).detail;
+      detail = typeof data === "string" ? data : "Validation failed";
     } catch {
       // Non-JSON error body; keep statusText.
     }
-    throw new ApiError(res.status, detail);
+    throw new ApiError(res.status, detail, data);
   }
 
   return (res.status === 204 ? undefined : await res.json()) as T;
