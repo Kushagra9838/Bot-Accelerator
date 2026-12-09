@@ -27,6 +27,7 @@ import {
   type BotConfig,
   type BotDocument,
   type BotInput,
+  type BotTool,
   DEFAULT_BOT_CONFIG,
   EMBEDDING_MODELS,
   type EmbeddingProvider,
@@ -41,6 +42,7 @@ import { ApiAccess } from "./api-access";
 import { DocumentsSection } from "./documents-section";
 import { KnowledgeProfilePicker } from "./knowledge-profile-picker";
 import { TestSearch } from "./test-search";
+import { ToolsSection } from "./tools-section";
 import { WidgetPreview } from "./widget-preview";
 
 const TABS = [
@@ -49,6 +51,7 @@ const TABS = [
   { value: "widget", label: "Widget", fields: ["config.widget"] },
   { value: "embed", label: "Embed", fields: ["config.embed"] },
   { value: "knowledge", label: "Knowledge", fields: ["config.rag"] },
+  { value: "tools", label: "Tools", fields: [] },
   { value: "api", label: "API", fields: [] },
 ] as const;
 
@@ -93,6 +96,7 @@ export function BotEditor({
   documents = [],
   profiles,
   apiKeys = [],
+  tools = [],
   apiUrl = "",
 }: {
   tenant: Tenant;
@@ -103,6 +107,8 @@ export function BotEditor({
   profiles: KnowledgeProfile[];
   /** Chat API keys (edit mode only). */
   apiKeys?: ApiKey[];
+  /** Tools the bot can call (edit mode only). */
+  tools?: BotTool[];
   /** Backend URL shown in integration examples. */
   apiUrl?: string;
   /** Providers this tenant has stored an API key for. A bot can only be active with a key. */
@@ -735,6 +741,16 @@ export function BotEditor({
                           : undefined
                     }
                   />
+                )}
+              </TabsContent>
+              {/* ---------- Tools ---------- */}
+              <TabsContent value="tools">
+                {editing ? (
+                  <ToolsSection tenantId={tenant.id} botId={bot!.id} initialTools={tools} />
+                ) : (
+                  <div className="rounded-lg border border-dashed px-4 py-6 text-center text-sm text-muted-foreground">
+                    Create the bot first, then add tools it can call.
+                  </div>
                 )}
               </TabsContent>
               {/* ---------- API ---------- */}

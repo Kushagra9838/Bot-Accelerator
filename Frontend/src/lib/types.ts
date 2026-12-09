@@ -197,3 +197,32 @@ export type ApiKey = {
   revoked_at: string | null;
 };
 export type CreatedApiKey = ApiKey & { key: string };
+
+/** An endpoint on the client's backend that the bot can call to look up live data. */
+export type BotTool = {
+  id: string;
+  bot_id: string;
+  name: string;
+  description: string;
+  input_schema: Record<string, unknown>;
+  url: string;
+  timeout_seconds: number;
+  requires_user: boolean;
+  enabled: boolean;
+  created_at: string;
+  updated_at: string;
+};
+/** Returned on create and secret rotation only; the secret can't be retrieved later. */
+export type BotToolWithSecret = BotTool & { signing_secret: string };
+export type BotToolInput = Pick<
+  BotTool,
+  "name" | "description" | "input_schema" | "url" | "timeout_seconds" | "requires_user" | "enabled"
+>;
+export type ToolTestResult = {
+  status: string;
+  http_status: number | null;
+  latency_ms: number | null;
+  is_error: boolean;
+  content: string;
+  error: string | null;
+};

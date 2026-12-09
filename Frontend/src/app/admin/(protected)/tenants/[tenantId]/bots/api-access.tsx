@@ -58,9 +58,9 @@ export function ApiAccess({
   -H "Authorization: Bearer $BOT_API_KEY" \\
   -H "Content-Type: application/json" \\
   -d '{"message": "Do you have the RAV4 Hybrid in blue?"}'`;
-  const followUp = `{"message": "What about financing?", "conversation_id": "<conversation_id from the first reply>"}`;
+  const followUp = `{"message": "What about financing?", "conversation_id": "<conversation_id from the first reply>", "user_id": "<same user_id, if the first message had one>"}`;
   const stream = `{"message": "...", "stream": true}
-# Server-Sent Events: start → sources → delta (text chunks) → done | error`;
+# Server-Sent Events: start → sources → tool_call / tool_result (while using tools) → delta (text chunks) → done | error`;
 
   return (
     <div className="flex flex-col gap-6">

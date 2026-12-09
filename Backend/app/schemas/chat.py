@@ -11,7 +11,11 @@ class ChatRequest(BaseModel):
     message: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
     conversation_id: uuid.UUID | None = Field(None, description="Omit to start a new conversation")
     user_id: Annotated[str, StringConstraints(max_length=255)] | None = Field(
-        None, description="Your identifier for the end user (stored with new conversations)"
+        None,
+        description=(
+            "Your identifier for the end user. Send it with every message: a conversation can only be "
+            "continued with the user_id it was started with. Tools receive it as context.user_id."
+        ),
     )
     stream: bool = Field(False, description="true = Server-Sent Events, false = one JSON response")
 

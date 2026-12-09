@@ -6,6 +6,11 @@ from app.services.llm.base import (
     LLMError,
     StreamEvent,
     TextDelta,
+    ToolCall,
+    ToolResult,
+    ToolRound,
+    ToolSpec,
+    ToolUse,
     merge_turns,
 )
 
@@ -39,6 +44,11 @@ __all__ = [
     "LLMError",
     "StreamEvent",
     "TextDelta",
+    "ToolCall",
+    "ToolResult",
+    "ToolRound",
+    "ToolSpec",
+    "ToolUse",
     "get_chat_client",
     "merge_turns",
 ]

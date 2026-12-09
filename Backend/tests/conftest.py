@@ -10,6 +10,7 @@ os.environ.update(
     AWS_SECRET_ACCESS_KEY="local-dev-secret-key-change-me",
     S3_SERVER_SIDE_ENCRYPTION="",
 )
+os.environ["TOOLS_ALLOW_PRIVATE_URLS"] = "false"  # a local .env may enable it for demos; tests check the blocks
 os.environ["ENCRYPTION_KEYS"] = "test:" + __import__("base64").urlsafe_b64encode(b"0" * 32).decode()
 
 import uuid  # noqa: E402
@@ -146,40 +147,56 @@ def fake_embeddings(monkeypatch):
 
 
 class FakeChatClient:
-    """Echoes the last user message; records every call. Streams word by word."""
+    """Echoes the last user message; records every call. Streams word by word.
+
+    Put ChatResults in `script` to return those instead (one per call, in order), e.g. tool calls.
+    """
 
     calls: list[dict] = []
+    script: list = []
     error = None  # set to an LLMError to make calls fail
     finish_reason = "stop"
 
     def __init__(self, provider: str, api_key: str):
         self.provider, self.api_key = provider, api_key
 
-    def _answer(self, turns):
-        return "" if FakeChatClient.finish_reason == "refusal" else f"Echo: {turns[-1].content}"
+    def _record(self, system, turns, cfg, tools):
+        FakeChatClient.calls.append(
+            {
+                "system": system,
+                "turns": turns,
+                "settings": cfg,
+                "provider": self.provider,
+                "tools": tools,
+                # Snapshot: the loop keeps appending to the same ToolUse.
+                "rounds": list(tools.rounds) if tools else [],
+                "allow_calls": tools.allow_calls if tools else None,
+            }
+        )
+        if FakeChatClient.error:
+            raise FakeChatClient.error
 
-    async def complete(self, system, turns, cfg):
+    def _result(self, turns):
         from app.services.llm import ChatResult
 
-        FakeChatClient.calls.append(
-            {"system": system, "turns": turns, "settings": cfg, "provider": self.provider}
-        )
-        if FakeChatClient.error:
-            raise FakeChatClient.error
-        return ChatResult(self._answer(turns), 11, 7, FakeChatClient.finish_reason)
+        if FakeChatClient.script:
+            return FakeChatClient.script.pop(0)
+        answer = "" if FakeChatClient.finish_reason == "refusal" else f"Echo: {turns[-1].content}"
+        return ChatResult(answer, 11, 7, FakeChatClient.finish_reason)
 
-    async def stream(self, system, turns, cfg):
-        from app.services.llm import ChatResult, TextDelta
+    async def complete(self, system, turns, cfg, tools=None):
+        self._record(system, turns, cfg, tools)
+        return self._result(turns)
 
-        FakeChatClient.calls.append(
-            {"system": system, "turns": turns, "settings": cfg, "provider": self.provider}
-        )
-        if FakeChatClient.error:
-            raise FakeChatClient.error
-        answer = self._answer(turns)
-        for word in answer.split(" "):
-            yield TextDelta(word + " ")
-        yield ChatResult(answer, 11, 7, FakeChatClient.finish_reason)
+    async def stream(self, system, turns, cfg, tools=None):
+        from app.services.llm import TextDelta
+
+        self._record(system, turns, cfg, tools)
+        result = self._result(turns)
+        if result.text:
+            for word in result.text.split(" "):
+                yield TextDelta(word + " ")
+        yield result
 
 
 @pytest.fixture
@@ -187,5 +204,6 @@ def fake_chat(monkeypatch):
     from app.services import llm
 
     FakeChatClient.calls, FakeChatClient.error, FakeChatClient.finish_reason = [], None, "stop"
+    FakeChatClient.script = []
     monkeypatch.setattr(llm, "get_chat_client", lambda provider, key: FakeChatClient(provider, key))
     return FakeChatClient

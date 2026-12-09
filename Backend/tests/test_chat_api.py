@@ -130,7 +130,7 @@ async def test_chat_json_and_follow_up(client, setup, fake_chat):
 
     r = await client.post(
         CHAT,
-        json={"message": "And again", "conversation_id": first["conversation_id"]},
+        json={"message": "And again", "conversation_id": first["conversation_id"], "user_id": "cust-42"},
         headers=bearer(setup["key"]),
     )
     assert r.json()["conversation_id"] == first["conversation_id"]
@@ -174,6 +174,19 @@ async def test_conversations_are_scoped_to_the_bot(client, auth_headers, setup, 
         f"{CHAT}/conversations/{first['conversation_id']}/messages", headers=bearer(other_key)
     )
     assert r.status_code == 404
+
+
+@pytest.mark.parametrize("other_user", [{"user_id": "cust-99"}, {}])
+async def test_conversation_belongs_to_its_user(client, setup, fake_chat, other_user):
+    first = (
+        await client.post(CHAT, json={"message": "Hi", "user_id": "cust-42"}, headers=bearer(setup["key"]))
+    ).json()
+    r = await client.post(
+        CHAT,
+        json={"message": "What did I ask?", "conversation_id": first["conversation_id"], **other_user},
+        headers=bearer(setup["key"]),
+    )
+    assert r.status_code == 404 and len(fake_chat.calls) == 1
 
 
 async def test_message_validation(client, setup, fake_chat, monkeypatch):

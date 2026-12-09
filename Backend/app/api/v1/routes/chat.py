@@ -39,9 +39,11 @@ async def chat(body: ChatRequest, ctx: ClientKey, db: DbSession):
 
     - `stream: false` returns one JSON object.
     - `stream: true` returns Server-Sent Events: `start` (conversation_id), `sources`, `delta` (text chunks),
-      then `done` (message_id, finish_reason, usage) or `error`.
+      `tool_call` / `tool_result` (name, ok) while the bot looks something up, then `done`
+      (message_id, finish_reason, usage) or `error`.
 
-    Pass the returned `conversation_id` with follow-up messages to continue the conversation.
+    Pass the returned `conversation_id` (and the same `user_id`) with follow-up messages to continue
+    the conversation.
     """
     await _enforce_rate_limit(ctx)
     turn = await chat_service.prepare_turn(db, ctx, body.message, body.conversation_id, body.user_id)

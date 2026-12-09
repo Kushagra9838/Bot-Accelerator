@@ -3,7 +3,18 @@ import json
 import httpx
 import pytest
 
-from app.services.llm import ChatSettings, ChatTurn, LLMError, TextDelta, http_base, merge_turns
+from app.services.llm import (
+    ChatSettings,
+    ChatTurn,
+    LLMError,
+    TextDelta,
+    ToolResult,
+    ToolRound,
+    ToolSpec,
+    ToolUse,
+    http_base,
+    merge_turns,
+)
 from app.services.llm.anthropic_client import AnthropicChatClient
 from app.services.llm.gemini_client import GeminiChatClient
 from app.services.llm.openai_client import OpenAIChatClient, XAIChatClient
@@ -280,3 +291,235 @@ async def test_stream_gives_up_after_repeated_errors():
     with pytest.raises(LLMError) as exc:
         await collect(GeminiChatClient(KEY, httpx.MockTransport(handle)).stream("s", TURNS, CFG))
     assert exc.value.status == 503 and len(attempts) == 3
+
+
+# ---------- tool calling ----------
+
+SPEC = ToolSpec(
+    "get_order_status",
+    "Look up an order",
+    {"type": "object", "properties": {"order_id": {"type": "string"}}, "required": ["order_id"]},
+)
+
+
+def tool_use(output, allow_calls=True):
+    result = ToolResult("call_1", "get_order_status", '{"status":"shipped"}')
+    return ToolUse([SPEC], [ToolRound(output, [result])] if output is not None else [], allow_calls)
+
+
+async def test_openai_tool_call_and_replay():
+    bodies = []
+    replies = [
+        {
+            "output": [
+                {"type": "reasoning", "id": "rs_1", "encrypted_content": "enc", "summary": []},
+                {"type": "reasoning", "id": "rs_2", "summary": []},  # not replayable without content
+                {
+                    "type": "function_call",
+                    "call_id": "call_1",
+                    "name": "get_order_status",
+                    "arguments": '{"order_id": "123"}',
+                },
+            ],
+            "usage": {"input_tokens": 9, "output_tokens": 4},
+        },
+        {"output": [{"type": "message", "content": [{"type": "output_text", "text": "Shipped."}]}]},
+    ]
+
+    def handle(request):
+        bodies.append(json.loads(request.content))
+        return httpx.Response(200, json=replies[len(bodies) - 1])
+
+    client = OpenAIChatClient(KEY, httpx.MockTransport(handle))
+    first = await client.complete("s", TURNS, CFG, tool_use(None))
+    assert first.finish_reason == "tool_use"
+    assert [(c.id, c.name, c.arguments) for c in first.tool_calls] == [
+        ("call_1", "get_order_status", {"order_id": "123"})
+    ]
+    assert bodies[0]["tools"][0] == {
+        "type": "function",
+        "name": "get_order_status",
+        "description": "Look up an order",
+        "parameters": SPEC.parameters,
+        "strict": False,
+    }
+    assert bodies[0]["include"] == ["reasoning.encrypted_content"] and "tool_choice" not in bodies[0]
+
+    await client.complete("s", TURNS, CFG, tool_use(first.output, allow_calls=False))
+    replay = bodies[1]["input"][3:]
+    assert [i.get("id") or i["type"] for i in replay] == ["rs_1", "function_call", "function_call_output"]
+    assert replay[-1] == {
+        "type": "function_call_output",
+        "call_id": "call_1",
+        "output": '{"status":"shipped"}',
+    }
+    assert bodies[1]["tool_choice"] == "none"
+
+
+async def test_openai_invalid_arguments_become_none():
+    data = {"output": [{"type": "function_call", "call_id": "c", "name": "t", "arguments": "{not json"}]}
+    client = OpenAIChatClient(KEY, httpx.MockTransport(lambda r: httpx.Response(200, json=data)))
+    result = await client.complete("s", TURNS, CFG, tool_use(None))
+    assert result.tool_calls[0].arguments is None
+
+
+async def test_xai_stream_assembles_tool_calls_and_replays():
+    bodies = []
+
+    def handle(request):
+        bodies.append(json.loads(request.content))
+        return sse(
+            {
+                "choices": [
+                    {
+                        "delta": {
+                            "tool_calls": [
+                                {
+                                    "index": 0,
+                                    "id": "call_1",
+                                    "function": {"name": "get_order_status", "arguments": '{"order'},
+                                }
+                            ]
+                        }
+                    }
+                ]
+            },
+            {
+                "choices": [
+                    {
+                        "delta": {"tool_calls": [{"index": 0, "function": {"arguments": '_id": "123"}'}}]},
+                        "finish_reason": "tool_calls",
+                    }
+                ]
+            },
+            "[DONE]",
+        )
+
+    client = XAIChatClient(KEY, httpx.MockTransport(handle))
+    events = await collect(client.stream("sys", TURNS, CFG, tool_use(None)))
+    result = events[-1]
+    assert result.finish_reason == "tool_use"
+    assert [(c.id, c.arguments) for c in result.tool_calls] == [("call_1", {"order_id": "123"})]
+    assert bodies[0]["tools"][0]["function"]["name"] == "get_order_status"
+
+    await collect(client.stream("sys", TURNS, CFG, tool_use(result.output)))
+    messages = bodies[1]["messages"]
+    assert messages[-2]["role"] == "assistant" and messages[-2]["tool_calls"][0]["id"] == "call_1"
+    assert messages[-1] == {"role": "tool", "tool_call_id": "call_1", "content": '{"status":"shipped"}'}
+
+
+async def test_gemini_function_call_and_response():
+    bodies = []
+    call_part = {
+        "functionCall": {"name": "get_order_status", "args": {"order_id": "123"}},
+        "thoughtSignature": "sig",
+    }
+
+    def handle(request):
+        bodies.append(json.loads(request.content))
+        return httpx.Response(
+            200, json={"candidates": [{"content": {"parts": [call_part]}, "finishReason": "STOP"}]}
+        )
+
+    client = GeminiChatClient(KEY, httpx.MockTransport(handle))
+    result = await client.complete("s", TURNS, CFG, tool_use(None))
+    assert result.finish_reason == "tool_use"
+    assert [(c.id, c.name, c.arguments) for c in result.tool_calls] == [
+        ("call_0", "get_order_status", {"order_id": "123"})
+    ]
+    assert bodies[0]["tools"][0]["functionDeclarations"][0]["parametersJsonSchema"] == SPEC.parameters
+
+    uses = ToolUse(
+        [SPEC], [ToolRound(result.output, [ToolResult("call_0", "get_order_status", '"shipped"')])], False
+    )
+    await client.complete("s", TURNS, CFG, uses)
+    contents = bodies[1]["contents"]
+    assert contents[-2] == {"role": "model", "parts": [call_part]}  # thought signature kept
+    assert contents[-1] == {
+        "role": "user",
+        "parts": [{"functionResponse": {"name": "get_order_status", "response": {"result": "shipped"}}}],
+    }
+    assert bodies[1]["toolConfig"] == {"functionCallingConfig": {"mode": "NONE"}}
+
+
+def _as_httpx2(response: httpx.Response) -> dict:
+    return {
+        "status_code": response.status_code,
+        "content": response.content,
+        "headers": dict(response.headers),
+    }
+
+
+async def test_anthropic_tool_use_round_trip():
+    bodies = []
+    replies = [
+        {
+            "id": "msg_1",
+            "type": "message",
+            "role": "assistant",
+            "model": "claude-sonnet-5-5",
+            "content": [
+                {"type": "thinking", "thinking": "need the order", "signature": "sig-1"},
+                {"type": "text", "text": "Checking."},
+                {
+                    "type": "tool_use",
+                    "id": "toolu_1",
+                    "name": "get_order_status",
+                    "input": {"order_id": "123"},
+                },
+            ],
+            "stop_reason": "tool_use",
+            "usage": {"input_tokens": 9, "output_tokens": 4},
+        },
+        {
+            "id": "msg_2",
+            "type": "message",
+            "role": "assistant",
+            "model": "claude-sonnet-5-5",
+            "content": [{"type": "text", "text": "Shipped."}],
+            "stop_reason": "end_turn",
+            "usage": {"input_tokens": 20, "output_tokens": 2},
+        },
+    ]
+
+    def handle(request):
+        bodies.append(json.loads(request.content))
+        return httpx.Response(200, json=replies[len(bodies) - 1])
+
+    import anthropic
+    import httpx2  # the Anthropic SDK's own HTTP client package
+
+    client = AnthropicChatClient(KEY)
+    client._client = anthropic.AsyncAnthropic(
+        api_key=KEY,
+        http_client=httpx2.AsyncClient(
+            transport=httpx2.MockTransport(lambda r: httpx2.Response(**_as_httpx2(handle(r))))
+        ),
+    )
+    cfg = ChatSettings("claude-sonnet-5-5", 0.5, 512)
+    first = await client.complete("s", TURNS, cfg, tool_use(None))
+    assert first.finish_reason == "tool_use" and first.text == "Checking."
+    assert [(c.id, c.arguments) for c in first.tool_calls] == [("toolu_1", {"order_id": "123"})]
+    assert bodies[0]["tools"] == [
+        {"name": "get_order_status", "description": "Look up an order", "input_schema": SPEC.parameters}
+    ]
+
+    uses = ToolUse(
+        [SPEC],
+        [ToolRound(first.output, [ToolResult("toolu_1", "get_order_status", '{"status":"shipped"}')])],
+        False,
+    )
+    second = await client.complete("s", TURNS, cfg, uses)
+    assert second.text == "Shipped."
+    assistant, user = bodies[1]["messages"][-2:]
+    assert [b["type"] for b in assistant["content"]] == ["thinking", "text", "tool_use"]
+    assert assistant["content"][0]["signature"] == "sig-1"
+    assert user["content"] == [
+        {
+            "type": "tool_result",
+            "tool_use_id": "toolu_1",
+            "content": '{"status":"shipped"}',
+            "is_error": False,
+        }
+    ]
+    assert bodies[1]["tool_choice"] == {"type": "none"}

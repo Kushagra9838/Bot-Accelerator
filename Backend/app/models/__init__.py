@@ -5,6 +5,7 @@ from app.models.chat import BotApiKey, Conversation, Message, MessageRole
 from app.models.document import Document, DocumentChunk, DocumentStatus
 from app.models.provider_key import Provider, TenantProviderKey
 from app.models.tenant import Tenant, TenantStatus
+from app.models.tool import BotTool, ToolCallLog
 
 __all__ = [
     "Admin",
@@ -12,6 +13,7 @@ __all__ = [
     "Bot",
     "BotApiKey",
     "BotStatus",
+    "BotTool",
     "Conversation",
     "Document",
     "DocumentChunk",
@@ -22,4 +24,5 @@ __all__ = [
     "Tenant",
     "TenantProviderKey",
     "TenantStatus",
+    "ToolCallLog",
 ]

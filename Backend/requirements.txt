@@ -13,3 +13,4 @@ boto3==1.44.21
 pypdf==7.3.1
 python-docx==1.2.0
 anthropic==2.18.0
+jsonschema==4.26.0

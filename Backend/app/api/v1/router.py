@@ -11,6 +11,7 @@ from app.api.v1.routes import (
     provider_keys,
     search,
     tenants,
+    tools,
 )
 
 api_router = APIRouter()
@@ -22,5 +23,6 @@ api_router.include_router(documents.router)
 api_router.include_router(search.router)
 api_router.include_router(knowledge_profiles.router)
 api_router.include_router(api_keys.router)
+api_router.include_router(tools.router)
 api_router.include_router(chat.router)
 api_router.include_router(jobs.router)

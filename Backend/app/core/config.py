@@ -59,6 +59,18 @@ class Settings(BaseSettings):
     chat_history_messages: int = 20  # previous messages sent to the model for context
     chat_max_message_chars: int = 4000
     chat_request_timeout_seconds: float = 60.0
+
+    # Tool calling: bots call endpoints on the client's backend (app.services.tools).
+    tool_max_rounds: int = 5  # model -> tools -> model cycles per user message
+    tool_max_calls_per_round: int = 5
+    tool_calls_per_minute: int = 120  # per bot
+    tool_turn_budget_seconds: float = 45.0  # after this, the model must answer with what it has
+    tool_response_max_bytes: int = 65_536  # larger responses are rejected
+    tool_result_max_chars: int = 16_000  # text passed to the model, truncated beyond this
+    max_tools_per_bot: int = 20
+    # Local development only: allow http:// and private/loopback addresses (e.g. localhost demos).
+    tools_allow_private_urls: bool = False
+
     anthropic_base_url: str | None = None  # None = SDK default (https://api.anthropic.com)
     xai_base_url: str = "https://api.x.ai/v1"
 
@@ -86,6 +98,8 @@ class Settings(BaseSettings):
                     raise ValueError(f"{name.upper()} must be changed when ENVIRONMENT={self.environment}")
             if len(self.jwt_secret) < 32:
                 raise ValueError("JWT_SECRET must be at least 32 characters outside local")
+            if self.tools_allow_private_urls:
+                raise ValueError("TOOLS_ALLOW_PRIVATE_URLS is only allowed when ENVIRONMENT=local")
             if not (self.aws_access_key_id and self.aws_secret_access_key):
                 raise ValueError("AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY are required outside local")
         return self
