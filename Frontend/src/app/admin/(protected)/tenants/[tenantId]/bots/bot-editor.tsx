@@ -24,6 +24,7 @@ import { Textarea } from "@/components/ui/textarea";
 import {
   type Bot,
   type BotConfig,
+  type BotDocument,
   type BotInput,
   DEFAULT_BOT_CONFIG,
   PROVIDER_LABELS,
@@ -32,6 +33,7 @@ import {
 } from "@/lib/types";
 
 import { createBot, deleteBot, rotateBotKey, updateBot } from "./actions";
+import { DocumentsSection } from "./documents-section";
 import { WidgetPreview } from "./widget-preview";
 
 const TABS = [
@@ -79,9 +81,12 @@ export function BotEditor({
   tenant,
   bot,
   configuredProviders,
+  documents = [],
 }: {
   tenant: Tenant;
   bot?: Bot;
+  /** The bot's uploaded documents (edit mode only). */
+  documents?: BotDocument[];
   /** Providers this tenant has stored an API key for. A bot can only be active with a key. */
   configuredProviders: Provider[];
 }) {
@@ -506,11 +511,18 @@ export function BotEditor({
 
               {/* ---------- Knowledge ---------- */}
               <TabsContent value="knowledge" className="flex flex-col gap-6">
+                {editing ? (
+                  <DocumentsSection tenantId={tenant.id} botId={bot!.id} initialDocuments={documents} />
+                ) : (
+                  <div className="rounded-lg border border-dashed px-4 py-6 text-center text-sm text-muted-foreground">
+                    Create the bot first, then upload documents for it to answer from.
+                  </div>
+                )}
                 <div className="flex items-start justify-between gap-4 rounded-lg border p-4">
                   <div className="flex flex-col gap-1">
                     <Label htmlFor="rag-enabled">Use knowledge base</Label>
                     <p className="text-xs text-muted-foreground">
-                      Answer using the tenant&apos;s documents. Document upload is coming in a later release.
+                      Answer using this bot&apos;s documents. Retrieval is coming in a later release.
                     </p>
                   </div>
                   <Switch

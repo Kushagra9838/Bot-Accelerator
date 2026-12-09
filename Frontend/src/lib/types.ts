@@ -86,3 +86,32 @@ export const DEFAULT_BOT_CONFIG: BotConfig = {
 export type ActionResult<T = undefined> =
   | { ok: true; data: T }
   | { ok: false; error: string; fieldErrors?: Record<string, string> };
+
+export type DocumentStatus = "uploaded" | "processing" | "ready" | "failed";
+export type BotDocument = {
+  id: string;
+  bot_id: string;
+  filename: string;
+  file_type: "pdf" | "docx" | "txt" | "md";
+  size_bytes: number;
+  status: DocumentStatus;
+  error: string | null;
+  page_count: number | null;
+  char_count: number | null;
+  chunk_count: number;
+  processed_at: string | null;
+  created_at: string;
+  updated_at: string;
+};
+export type DocumentChunk = {
+  chunk_index: number;
+  page: number | null;
+  /** Heading path for Word/Markdown files, e.g. "Warranty > Hybrid battery". */
+  section: string | null;
+  char_count: number;
+  content: string;
+};
+
+/** Mirrors the backend's upload rules, for instant feedback before sending a file. */
+export const DOCUMENT_EXTENSIONS = [".pdf", ".docx", ".txt", ".md", ".markdown"];
+export const MAX_UPLOAD_MB = 25;

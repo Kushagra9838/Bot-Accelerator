@@ -3,6 +3,13 @@ import os
 # Point the app at a separate test database before anything imports settings.
 os.environ["POSTGRES_DB"] = "bot_test"
 os.environ["REDIS_URL"] = "redis://localhost:6380/1"
+os.environ.update(
+    S3_BUCKET="bot-test",
+    S3_ENDPOINT_URL="http://localhost:9000",
+    AWS_ACCESS_KEY_ID="local-dev-access-key",
+    AWS_SECRET_ACCESS_KEY="local-dev-secret-key-change-me",
+    S3_SERVER_SIDE_ENCRYPTION="",
+)
 os.environ["ENCRYPTION_KEYS"] = "test:" + __import__("base64").urlsafe_b64encode(b"0" * 32).decode()
 
 import uuid  # noqa: E402
@@ -11,8 +18,10 @@ import asyncpg  # noqa: E402
 import pytest  # noqa: E402
 from httpx import ASGITransport, AsyncClient  # noqa: E402
 
+from app.api.deps import get_queue  # noqa: E402
 from app.core.config import settings  # noqa: E402
 from app.core.security import hash_password  # noqa: E402
+from app.core.storage import get_storage  # noqa: E402
 from app.db.prestart import prepare_database  # noqa: E402
 from app.db.redis import redis_client  # noqa: E402
 from app.db.session import SessionLocal, engine  # noqa: E402
@@ -40,6 +49,7 @@ async def database():
     await conn.execute(f'CREATE DATABASE "{settings.postgres_db}"')
     await conn.close()
     await prepare_database()
+    await get_storage().ensure_bucket()
     yield
     await engine.dispose()
     await redis_client.aclose()
@@ -71,3 +81,21 @@ async def admin():
     async with SessionLocal() as db:
         await db.delete(await db.get(Admin, obj.id))
         await db.commit()
+
+
+class FakeQueue:
+    """Records enqueued jobs instead of sending them to Redis; tests run the job function directly."""
+
+    def __init__(self):
+        self.jobs: list[tuple[str, tuple]] = []
+
+    async def enqueue_job(self, name, *args, **kwargs):
+        self.jobs.append((name, args))
+
+
+@pytest.fixture
+def queue():
+    fake = FakeQueue()
+    app.dependency_overrides[get_queue] = lambda: fake
+    yield fake
+    app.dependency_overrides.pop(get_queue, None)

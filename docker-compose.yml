@@ -25,6 +25,20 @@ services:
       timeout: 3s
       retries: 10
 
+  # Local stand-in for AWS S3 (S3-compatible). Production uses real S3 via the S3_* / AWS_* env vars.
+  # MinIO's images are no longer publicly pullable, so this uses RustFS, a MinIO-compatible server.
+  object-storage:
+    image: rustfs/rustfs:latest
+    environment:
+      RUSTFS_ACCESS_KEY: local-dev-access-key
+      RUSTFS_SECRET_KEY: local-dev-secret-key-change-me
+      RUSTFS_CONSOLE_ENABLE: "true"
+    ports:
+      - "${S3_PORT:-9000}:9000"
+      - "${S3_CONSOLE_PORT:-9001}:9001"
+    volumes:
+      - object_storage_data:/data
+
   api:
     build: ./Backend
     env_file: &backend-env-file ./Backend/.env
@@ -33,6 +47,7 @@ services:
       POSTGRES_HOST: postgres
       POSTGRES_PORT: 5432
       REDIS_URL: redis://redis:6379/0
+      S3_ENDPOINT_URL: http://object-storage:9000
     ports:
       - "${API_PORT:-8000}:8000"
     depends_on: &backend-deps
@@ -40,6 +55,8 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+      object-storage:
+        condition: service_started
 
   worker:
     build: ./Backend
@@ -65,3 +82,4 @@ services:
 volumes:
   postgres_data:
   redis_data:
+  object_storage_data:

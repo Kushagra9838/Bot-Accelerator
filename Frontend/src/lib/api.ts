@@ -21,7 +21,8 @@ export async function apiFetch<T>(path: string, { token, headers, ...init }: Api
   const res = await fetch(`${API_URL}/api/v1${path}`, {
     ...init,
     headers: {
-      "Content-Type": "application/json",
+      // FormData bodies (file uploads) set their own multipart Content-Type with a boundary.
+      ...(init.body instanceof FormData ? {} : { "Content-Type": "application/json" }),
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
       ...headers,
     },

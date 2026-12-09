@@ -10,6 +10,7 @@ from app.api.routes import health
 from app.api.v1.router import api_router
 from app.core.config import settings
 from app.core.logging import setup_logging
+from app.core.storage import get_storage
 from app.db.prestart import prepare_database
 from app.db.redis import redis_client
 from app.db.session import engine
@@ -20,6 +21,8 @@ setup_logging()
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     await prepare_database()
+    if settings.s3_auto_create_bucket:
+        await get_storage().ensure_bucket()
     app.state.arq = await create_pool(RedisSettings.from_dsn(settings.redis_url))
     yield
     await app.state.arq.aclose()

@@ -3,7 +3,8 @@ from dataclasses import dataclass
 from typing import Annotated
 
 import jwt
-from fastapi import Depends, HTTPException, status
+from arq import ArqRedis
+from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -66,3 +67,11 @@ async def get_current_admin(db: DbSession, claims: Claims) -> Admin:
 
 
 CurrentAdmin = Annotated[Admin, Depends(get_current_admin)]
+
+
+def get_queue(request: Request) -> ArqRedis:
+    """Background job queue (arq). Overridden in tests."""
+    return request.app.state.arq
+
+
+Queue = Annotated[ArqRedis, Depends(get_queue)]

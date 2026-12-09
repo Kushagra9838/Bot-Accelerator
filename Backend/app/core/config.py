@@ -1,7 +1,7 @@
 from pathlib import Path
 from typing import Literal, Self
 
-from pydantic import model_validator
+from pydantic import SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 BACKEND_DIR = Path(__file__).resolve().parents[2]
@@ -37,6 +37,16 @@ class Settings(BaseSettings):
     # Generate one with: python -c "import os,base64;print('v1:'+base64.urlsafe_b64encode(os.urandom(32)).decode())"
     encryption_keys: str
 
+    # Document storage (AWS S3 in production; any S3-compatible server locally).
+    s3_bucket: str = "bot-documents"
+    s3_region: str = "us-east-1"
+    s3_endpoint_url: str | None = None  # leave unset for AWS; set for a local S3-compatible server
+    aws_access_key_id: str | None = None
+    aws_secret_access_key: SecretStr | None = None
+    s3_server_side_encryption: str = "AES256"  # set empty to disable (local servers without KMS)
+    s3_auto_create_bucket: bool = False  # local only; production buckets are provisioned separately
+    max_upload_mb: int = 25
+
     @property
     def database_url(self) -> str:
         return (
@@ -57,6 +67,8 @@ class Settings(BaseSettings):
                     raise ValueError(f"{name.upper()} must be changed when ENVIRONMENT={self.environment}")
             if len(self.jwt_secret) < 32:
                 raise ValueError("JWT_SECRET must be at least 32 characters outside local")
+            if not (self.aws_access_key_id and self.aws_secret_access_key):
+                raise ValueError("AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY are required outside local")
         return self
 
 
