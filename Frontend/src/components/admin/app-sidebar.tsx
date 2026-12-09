@@ -1,6 +1,6 @@
 "use client";
 
-import { Building2, LayoutDashboard, LogOut } from "lucide-react";
+import { Bot, Building2, LayoutDashboard, LogOut, UserRound } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { type ReactNode, Suspense } from "react";
@@ -12,12 +12,15 @@ import {
   SidebarFooter,
   SidebarGroup,
   SidebarGroupContent,
+  SidebarGroupLabel,
   SidebarHeader,
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
   SidebarRail,
 } from "@/components/ui/sidebar";
+
+import { ThemeMenu } from "./theme-menu";
 
 const NAV = [
   { href: "/admin", label: "Dashboard", icon: LayoutDashboard, exact: true },
@@ -26,15 +29,18 @@ const NAV = [
 
 export function AppSidebar({ account }: { account: ReactNode }) {
   return (
-    <Sidebar collapsible="icon">
+    <Sidebar collapsible="icon" variant="inset">
       <SidebarHeader>
         <SidebarMenu>
           <SidebarMenuItem>
             <SidebarMenuButton size="lg" render={<Link href="/admin" />}>
-              <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-primary text-sm font-semibold text-primary-foreground">
-                B
+              <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground shadow-sm">
+                <Bot className="size-4" />
               </span>
-              <span className="font-semibold tracking-tight">BOT Admin</span>
+              <span className="flex flex-col leading-tight">
+                <span className="font-semibold tracking-tight text-foreground">BOT</span>
+                <span className="text-xs text-muted-foreground">Admin console</span>
+              </span>
             </SidebarMenuButton>
           </SidebarMenuItem>
         </SidebarMenu>
@@ -42,6 +48,7 @@ export function AppSidebar({ account }: { account: ReactNode }) {
 
       <SidebarContent>
         <SidebarGroup>
+          <SidebarGroupLabel>Workspace</SidebarGroupLabel>
           <SidebarGroupContent>
             {/* The pathname is request-time data; render the nav without highlighting until it streams in. */}
             <Suspense fallback={<NavItems pathname={null} />}>
@@ -54,9 +61,15 @@ export function AppSidebar({ account }: { account: ReactNode }) {
       <SidebarFooter>
         <SidebarMenu>
           <SidebarMenuItem>
-            <div className="truncate px-2 py-1 text-xs text-muted-foreground group-data-[collapsible=icon]:hidden">
-              {account}
+            <div className="flex items-center gap-2 rounded-lg border bg-background p-2 shadow-xs group-data-[collapsible=icon]:hidden">
+              <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground">
+                <UserRound className="size-3.5" />
+              </span>
+              <span className="min-w-0 truncate text-xs font-medium text-foreground">{account}</span>
             </div>
+          </SidebarMenuItem>
+          <SidebarMenuItem>
+            <ThemeMenu />
           </SidebarMenuItem>
           <SidebarMenuItem>
             <form action={logout}>
@@ -85,6 +98,7 @@ function NavItems({ pathname }: { pathname: string | null }) {
           <SidebarMenuButton
             isActive={pathname !== null && (exact ? pathname === href : pathname.startsWith(href))}
             tooltip={label}
+            className="font-medium text-muted-foreground data-active:bg-background data-active:text-foreground data-active:shadow-xs data-active:ring-1 data-active:ring-sidebar-border"
             render={<Link href={href} />}
           >
             <Icon />

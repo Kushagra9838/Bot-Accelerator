@@ -1,6 +1,21 @@
 "use client";
 
-import { KeyRound, Loader2, Plus, RefreshCw, Save, Trash2, X } from "lucide-react";
+import {
+  BookOpen,
+  Code2,
+  Cpu,
+  FileText,
+  KeyRound,
+  Loader2,
+  MessageSquare,
+  Plus,
+  RefreshCw,
+  Save,
+  Settings2,
+  Trash2,
+  Wrench,
+  X,
+} from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
@@ -8,12 +23,13 @@ import { toast } from "sonner";
 
 import { ConfirmDialog } from "@/components/admin/confirm-dialog";
 import { CopyButton } from "@/components/admin/copy-button";
+import { EmptyState } from "@/components/admin/empty-state";
 import { FieldError } from "@/components/admin/field-error";
 import { type Crumb, PageHeader } from "@/components/admin/page-header";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -46,13 +62,55 @@ import { ToolsSection } from "./tools-section";
 import { WidgetPreview } from "./widget-preview";
 
 const TABS = [
-  { value: "general", label: "General", fields: ["name", "description", "status"] },
-  { value: "model", label: "Model", fields: ["config.model"] },
-  { value: "widget", label: "Widget", fields: ["config.widget"] },
-  { value: "embed", label: "Embed", fields: ["config.embed"] },
-  { value: "knowledge", label: "Knowledge", fields: ["config.rag"] },
-  { value: "tools", label: "Tools", fields: [] },
-  { value: "api", label: "API", fields: [] },
+  {
+    value: "general",
+    label: "General",
+    icon: Settings2,
+    description: "Name, internal note and whether the bot answers visitors.",
+    fields: ["name", "description", "status"],
+  },
+  {
+    value: "model",
+    label: "Model",
+    icon: Cpu,
+    description: "The provider and model that write replies, and how they behave.",
+    fields: ["config.model"],
+  },
+  {
+    value: "widget",
+    label: "Widget",
+    icon: MessageSquare,
+    description: "How the chat widget looks on the tenant's website.",
+    fields: ["config.widget"],
+  },
+  {
+    value: "embed",
+    label: "Embed",
+    icon: Code2,
+    description: "The public key and the websites allowed to load the widget.",
+    fields: ["config.embed"],
+  },
+  {
+    value: "knowledge",
+    label: "Knowledge",
+    icon: BookOpen,
+    description: "Documents the bot answers from, and how they're searched.",
+    fields: ["config.rag"],
+  },
+  {
+    value: "tools",
+    label: "Tools",
+    icon: Wrench,
+    description: "Endpoints on the tenant's site the bot can call for live data.",
+    fields: [],
+  },
+  {
+    value: "api",
+    label: "API",
+    icon: KeyRound,
+    description: "Keys and examples for calling this bot from a client's backend.",
+    fields: [],
+  },
 ] as const;
 
 
@@ -138,6 +196,7 @@ export function BotEditor({
   const [documentsReload, setDocumentsReload] = useState(0);
 
   const dirty = JSON.stringify(normalize(form)) !== JSON.stringify(normalize(saved));
+  const current = TABS.find((t) => t.value === tab) ?? TABS[0];
   const provider = form.config.model.provider;
   const missingKey = !hasKeyFor(provider);
   const embeddingProvider = form.config.rag.embedding_provider;
@@ -234,10 +293,13 @@ export function BotEditor({
                 Delete
               </Button>
             )}
-            <Button onClick={save} disabled={saving || (editing && !dirty)}>
-              {saving ? <Loader2 className="animate-spin" /> : <Save />}
-              {editing ? "Save changes" : "Create bot"}
-            </Button>
+            {/* Edits are saved from the bar that appears at the bottom once something changes. */}
+            {!editing && (
+              <Button onClick={save} disabled={saving}>
+                {saving ? <Loader2 className="animate-spin" /> : <Save />}
+                Create bot
+              </Button>
+            )}
           </>
         }
       />
@@ -258,18 +320,43 @@ export function BotEditor({
         </Alert>
       )}
 
-      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
-        <Tabs value={tab} onValueChange={(v) => setTab(String(v))} className="gap-4">
-          <TabsList className="w-full justify-start overflow-x-auto">
-            {TABS.map((t) => (
-              <TabsTrigger key={t.value} value={t.value} className="flex-none">
-                {t.label}
-                {tabHasError(t.fields) && <span className="size-1.5 rounded-full bg-destructive" aria-label="has errors" />}
-              </TabsTrigger>
-            ))}
-          </TabsList>
+      <Tabs
+        value={tab}
+        onValueChange={(v) => setTab(String(v))}
+        orientation="vertical"
+        className="flex-col gap-6 lg:flex-row lg:items-start"
+      >
+        <TabsList
+          aria-label="Bot settings"
+          className="h-auto! w-full shrink-0 flex-row! justify-start gap-1 overflow-x-auto bg-transparent p-0 ring-0 lg:sticky lg:top-20 lg:w-48 lg:flex-col!"
+        >
+          {TABS.map((t) => (
+            <TabsTrigger
+              key={t.value}
+              value={t.value}
+              className="h-8 w-auto! flex-none justify-start gap-2 px-2.5 text-muted-foreground data-active:bg-muted data-active:text-foreground data-active:shadow-none lg:w-full!"
+            >
+              <t.icon />
+              {t.label}
+              {tabHasError(t.fields) && (
+                <span className="ml-auto size-1.5 rounded-full bg-destructive" aria-label="has errors" />
+              )}
+            </TabsTrigger>
+          ))}
+        </TabsList>
 
+        <div
+          className={
+            tab === "widget"
+              ? "grid min-w-0 flex-1 items-start gap-6 xl:grid-cols-[minmax(0,1fr)_320px]"
+              : "min-w-0 flex-1"
+          }
+        >
           <Card>
+            <CardHeader className="border-b">
+              <CardTitle>{current.label}</CardTitle>
+              <CardDescription>{current.description}</CardDescription>
+            </CardHeader>
             <CardContent>
               {/* ---------- General ---------- */}
               <TabsContent value="general" className="flex flex-col gap-5">
@@ -592,9 +679,11 @@ export function BotEditor({
                     reloadSignal={documentsReload}
                   />
                 ) : (
-                  <div className="rounded-lg border border-dashed px-4 py-6 text-center text-sm text-muted-foreground">
-                    Create the bot first, then upload documents for it to answer from.
-                  </div>
+                  <EmptyState
+                    icon={FileText}
+                    title="Create the bot first"
+                    description="Documents can be uploaded once the bot is saved."
+                  />
                 )}
                 <div className="flex items-start justify-between gap-4 rounded-lg border p-4">
                   <div className="flex flex-col gap-1">
@@ -748,9 +837,11 @@ export function BotEditor({
                 {editing ? (
                   <ToolsSection tenantId={tenant.id} botId={bot!.id} initialTools={tools} />
                 ) : (
-                  <div className="rounded-lg border border-dashed px-4 py-6 text-center text-sm text-muted-foreground">
-                    Create the bot first, then add tools it can call.
-                  </div>
+                  <EmptyState
+                    icon={Wrench}
+                    title="Create the bot first"
+                    description="Tools can be added once the bot is saved."
+                  />
                 )}
               </TabsContent>
               {/* ---------- API ---------- */}
@@ -758,20 +849,48 @@ export function BotEditor({
                 {editing ? (
                   <ApiAccess tenantId={tenant.id} botId={bot!.id} initialKeys={apiKeys} apiUrl={apiUrl} />
                 ) : (
-                  <div className="rounded-lg border border-dashed px-4 py-6 text-center text-sm text-muted-foreground">
-                    Create the bot first, then create API keys for client apps.
-                  </div>
+                  <EmptyState
+                    icon={KeyRound}
+                    title="Create the bot first"
+                    description="API keys for client apps can be created once the bot is saved."
+                  />
                 )}
               </TabsContent>
             </CardContent>
           </Card>
-        </Tabs>
 
-        <aside className="flex flex-col gap-2 lg:sticky lg:top-16">
-          <div className="text-sm font-medium">Widget preview</div>
-          <WidgetPreview botName={form.name} widget={form.config.widget} />
-        </aside>
-      </div>
+          {tab === "widget" && (
+            <aside className="flex flex-col gap-2 xl:sticky xl:top-20">
+              <div className="text-sm font-medium">Live preview</div>
+              <WidgetPreview botName={form.name} widget={form.config.widget} />
+            </aside>
+          )}
+        </div>
+      </Tabs>
+
+      {editing && dirty && (
+        <div className="sticky bottom-4 z-20 mx-auto flex w-full max-w-xl animate-in items-center justify-between gap-3 rounded-xl border bg-background/90 py-2 pr-2 pl-4 shadow-lg backdrop-blur-md fade-in slide-in-from-bottom-2">
+          <span className="text-sm text-muted-foreground">
+            {processingChanged ? "Unsaved changes · documents will be re-processed" : "You have unsaved changes"}
+          </span>
+          <div className="flex gap-2">
+            <Button
+              variant="ghost"
+              onClick={() => {
+                setForm(saved);
+                setErrors({});
+              }}
+              disabled={saving}
+            >
+              Discard
+            </Button>
+            <Button onClick={save} disabled={saving}>
+              {saving ? <Loader2 className="animate-spin" /> : <Save />}
+              Save changes
+            </Button>
+          </div>
+        </div>
+      )}
 
       {editing && (
         <>

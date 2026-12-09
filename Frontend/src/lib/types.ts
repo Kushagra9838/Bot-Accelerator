@@ -226,3 +226,15 @@ export type ToolTestResult = {
   content: string;
   error: string | null;
 };
+
+/** GET /admin/stats: platform-wide totals for the dashboard. */
+export type PlatformStats = {
+  tenants: { total: number; active: number; suspended: number };
+  bots: { total: number; active: number };
+  documents: { total: number; ready: number; failed: number };
+  conversations: number;
+  messages: number;
+  /** Visitor messages per UTC day (YYYY-MM-DD), oldest first. */
+  messages_by_day: { date: string; count: number }[];
+  top_bots: { bot_id: string; bot_name: string; tenant_id: string; tenant_name: string; messages: number }[];
+};

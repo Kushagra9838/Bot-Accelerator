@@ -11,13 +11,6 @@ export function listTenants(params: ListParams<TenantStatus>) {
   return adminFetch<Page<Tenant>>(`/admin/tenants?${toQuery(params)}`);
 }
 
-/** Total count only (limit=1), for dashboard stats. */
-export async function countTenants(status?: TenantStatus) {
-  const query = new URLSearchParams({ limit: "1" });
-  if (status) query.set("status", status);
-  return (await adminFetch<Page<Tenant>>(`/admin/tenants?${query}`)).total;
-}
-
 export async function getTenant(id: string) {
   try {
     return await adminFetch<Tenant>(`/admin/tenants/${encodeURIComponent(id)}`);

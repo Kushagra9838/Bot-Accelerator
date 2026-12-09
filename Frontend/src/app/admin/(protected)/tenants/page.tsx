@@ -1,11 +1,14 @@
+import { Building2, SearchX } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 
+import { EmptyState } from "@/components/admin/empty-state";
 import { ListFilters } from "@/components/admin/list-filters";
 import { PageHeader } from "@/components/admin/page-header";
 import { Pagination } from "@/components/admin/pagination";
 import { StatusBadge } from "@/components/admin/status-badge";
+import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -62,9 +65,29 @@ async function TenantsTable({ searchParams }: Pick<PageProps<"/admin/tenants">, 
           </TableHeader>
           <TableBody>
             {items.length === 0 ? (
-              <TableRow>
-                <TableCell colSpan={5} className="py-12 text-center text-muted-foreground">
-                  {filtered ? "No tenants match these filters." : "No tenants yet. Create the first one."}
+              <TableRow className="hover:bg-transparent">
+                <TableCell colSpan={5} className="p-4 whitespace-normal">
+                  {filtered ? (
+                    <EmptyState
+                      icon={SearchX}
+                      title="No tenants match these filters"
+                      description="Try a different search or status."
+                      className="border-0 bg-transparent"
+                      action={
+                        <Button variant="outline" size="sm" render={<Link href="/admin/tenants" />}>
+                          Clear filters
+                        </Button>
+                      }
+                    />
+                  ) : (
+                    <EmptyState
+                      icon={Building2}
+                      title="No tenants yet"
+                      description="A tenant is a customer account. Create one, add its provider keys, then build its bots."
+                      className="border-0 bg-transparent"
+                      action={<NewTenantButton />}
+                    />
+                  )}
                 </TableCell>
               </TableRow>
             ) : (

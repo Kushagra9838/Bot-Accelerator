@@ -10,6 +10,7 @@ from app.api.v1.routes import (
     knowledge_profiles,
     provider_keys,
     search,
+    stats,
     tenants,
     tools,
 )
@@ -17,6 +18,7 @@ from app.api.v1.routes import (
 api_router = APIRouter()
 api_router.include_router(admin_auth.router)
 api_router.include_router(tenants.router)
+api_router.include_router(stats.router)
 api_router.include_router(bots.router)
 api_router.include_router(provider_keys.router)
 api_router.include_router(documents.router)

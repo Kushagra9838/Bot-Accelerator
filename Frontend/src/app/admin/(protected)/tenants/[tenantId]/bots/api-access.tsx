@@ -5,6 +5,7 @@ import { useState, useTransition } from "react";
 import { toast } from "sonner";
 
 import { ConfirmDialog } from "@/components/admin/confirm-dialog";
+import { EmptyState } from "@/components/admin/empty-state";
 import { CopyButton } from "@/components/admin/copy-button";
 import { FieldError } from "@/components/admin/field-error";
 import { Badge } from "@/components/ui/badge";
@@ -79,9 +80,11 @@ export function ApiAccess({
           </Button>
         </div>
         {keys.length === 0 ? (
-          <div className="rounded-lg border border-dashed px-4 py-6 text-center text-sm text-muted-foreground">
-            No API keys yet.
-          </div>
+          <EmptyState
+            icon={KeyRound}
+            title="No API keys yet"
+            description="Create a key so a client's backend can call the chat API for this bot."
+          />
         ) : (
           <ul className="divide-y rounded-lg border" aria-label="API key list">
             {keys.map((key) => (

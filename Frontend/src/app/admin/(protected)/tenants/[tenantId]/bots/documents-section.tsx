@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 
 import { ConfirmDialog } from "@/components/admin/confirm-dialog";
+import { EmptyState } from "@/components/admin/empty-state";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -142,9 +143,11 @@ export function DocumentsSection({
       </div>
 
       {documents.length === 0 ? (
-        <div className="rounded-lg border border-dashed px-4 py-8 text-center text-sm text-muted-foreground">
-          No documents yet. Upload brochures, FAQs or policies for this bot to answer from.
-        </div>
+        <EmptyState
+          icon={FileText}
+          title="No documents yet"
+          description="Upload brochures, FAQs or policies for this bot to answer from."
+        />
       ) : (
         <ul className="divide-y rounded-lg border" aria-label="Documents">
           {documents.map((doc) => (

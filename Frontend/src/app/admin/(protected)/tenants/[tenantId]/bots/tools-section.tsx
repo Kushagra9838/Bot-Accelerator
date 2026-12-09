@@ -5,6 +5,7 @@ import { useState, useTransition } from "react";
 import { toast } from "sonner";
 
 import { ConfirmDialog } from "@/components/admin/confirm-dialog";
+import { EmptyState } from "@/components/admin/empty-state";
 import { CopyButton } from "@/components/admin/copy-button";
 import { FieldError } from "@/components/admin/field-error";
 import { Badge } from "@/components/ui/badge";
@@ -147,9 +148,11 @@ export function ToolsSection({
           </Button>
         </div>
         {tools.length === 0 ? (
-          <div className="rounded-lg border border-dashed px-4 py-6 text-center text-sm text-muted-foreground">
-            No tools yet. The bot answers from its prompt and knowledge base only.
-          </div>
+          <EmptyState
+            icon={Wrench}
+            title="No tools yet"
+            description="The bot answers from its prompt and knowledge base only. Add a tool to let it look up live data."
+          />
         ) : (
           <ul className="divide-y rounded-lg border" aria-label="Tool list">
             {tools.map((tool) => (
