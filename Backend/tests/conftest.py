@@ -143,3 +143,49 @@ def fake_embeddings(monkeypatch):
     monkeypatch.setattr(embeddings, "get_embedder", factory)
     FakeEmbedder.queries = []
     return calls
+
+
+class FakeChatClient:
+    """Echoes the last user message; records every call. Streams word by word."""
+
+    calls: list[dict] = []
+    error = None  # set to an LLMError to make calls fail
+    finish_reason = "stop"
+
+    def __init__(self, provider: str, api_key: str):
+        self.provider, self.api_key = provider, api_key
+
+    def _answer(self, turns):
+        return "" if FakeChatClient.finish_reason == "refusal" else f"Echo: {turns[-1].content}"
+
+    async def complete(self, system, turns, cfg):
+        from app.services.llm import ChatResult
+
+        FakeChatClient.calls.append(
+            {"system": system, "turns": turns, "settings": cfg, "provider": self.provider}
+        )
+        if FakeChatClient.error:
+            raise FakeChatClient.error
+        return ChatResult(self._answer(turns), 11, 7, FakeChatClient.finish_reason)
+
+    async def stream(self, system, turns, cfg):
+        from app.services.llm import ChatResult, TextDelta
+
+        FakeChatClient.calls.append(
+            {"system": system, "turns": turns, "settings": cfg, "provider": self.provider}
+        )
+        if FakeChatClient.error:
+            raise FakeChatClient.error
+        answer = self._answer(turns)
+        for word in answer.split(" "):
+            yield TextDelta(word + " ")
+        yield ChatResult(answer, 11, 7, FakeChatClient.finish_reason)
+
+
+@pytest.fixture
+def fake_chat(monkeypatch):
+    from app.services import llm
+
+    FakeChatClient.calls, FakeChatClient.error, FakeChatClient.finish_reason = [], None, "stop"
+    monkeypatch.setattr(llm, "get_chat_client", lambda provider, key: FakeChatClient(provider, key))
+    return FakeChatClient

@@ -22,6 +22,7 @@ import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import {
+  type ApiKey,
   type Bot,
   type BotConfig,
   type BotDocument,
@@ -36,6 +37,7 @@ import {
 } from "@/lib/types";
 
 import { createBot, deleteBot, rotateBotKey, updateBot } from "./actions";
+import { ApiAccess } from "./api-access";
 import { DocumentsSection } from "./documents-section";
 import { KnowledgeProfilePicker } from "./knowledge-profile-picker";
 import { TestSearch } from "./test-search";
@@ -47,13 +49,14 @@ const TABS = [
   { value: "widget", label: "Widget", fields: ["config.widget"] },
   { value: "embed", label: "Embed", fields: ["config.embed"] },
   { value: "knowledge", label: "Knowledge", fields: ["config.rag"] },
+  { value: "api", label: "API", fields: [] },
 ] as const;
 
 
 // Suggestions only; any model ID the provider accepts can be typed. The first entry is the default
 // applied when switching provider.
 const MODEL_SUGGESTIONS: Record<BotConfig["model"]["provider"], string[]> = {
-  anthropic: ["claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-4-5-20251001"],
+  anthropic: ["claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-4-5"],
   openai: ["gpt-6.1-terra", "gpt-6.2-sol", "gpt-6-luna", "gpt-5-nano"],
   google: ["gemini-4-hydrogen", "gemini-4-neon", "gemini-4-carbon", "gemini-3.5-flash-lite"],
   xai: ["grok-4.7", "grok-4.3", "grok-4.20-0309-non-reasoning"],
@@ -89,6 +92,8 @@ export function BotEditor({
   configuredProviders,
   documents = [],
   profiles,
+  apiKeys = [],
+  apiUrl = "",
 }: {
   tenant: Tenant;
   bot?: Bot;
@@ -96,6 +101,10 @@ export function BotEditor({
   documents?: BotDocument[];
   /** Knowledge profile presets from the backend. */
   profiles: KnowledgeProfile[];
+  /** Chat API keys (edit mode only). */
+  apiKeys?: ApiKey[];
+  /** Backend URL shown in integration examples. */
+  apiUrl?: string;
   /** Providers this tenant has stored an API key for. A bot can only be active with a key. */
   configuredProviders: Provider[];
 }) {
@@ -726,6 +735,16 @@ export function BotEditor({
                           : undefined
                     }
                   />
+                )}
+              </TabsContent>
+              {/* ---------- API ---------- */}
+              <TabsContent value="api">
+                {editing ? (
+                  <ApiAccess tenantId={tenant.id} botId={bot!.id} initialKeys={apiKeys} apiUrl={apiUrl} />
+                ) : (
+                  <div className="rounded-lg border border-dashed px-4 py-6 text-center text-sm text-muted-foreground">
+                    Create the bot first, then create API keys for client apps.
+                  </div>
                 )}
               </TabsContent>
             </CardContent>

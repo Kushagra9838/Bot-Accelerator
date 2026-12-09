@@ -186,3 +186,14 @@ export type KnowledgeProfile = {
   best_for: string;
   settings: KnowledgeProfileSettings;
 };
+
+/** A secret key a client's backend uses to call the chat API. The key itself is only returned at creation. */
+export type ApiKey = {
+  id: string;
+  name: string;
+  key_prefix: string;
+  created_at: string;
+  last_used_at: string | null;
+  revoked_at: string | null;
+};
+export type CreatedApiKey = ApiKey & { key: string };

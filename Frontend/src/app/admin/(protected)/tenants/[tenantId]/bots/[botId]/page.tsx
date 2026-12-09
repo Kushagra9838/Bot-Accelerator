@@ -1,6 +1,9 @@
 import type { Metadata } from "next";
+
+import { PUBLIC_API_URL } from "@/lib/env";
 import { Suspense } from "react";
 
+import { listApiKeys } from "@/lib/data/api-keys";
 import { getBot } from "@/lib/data/bots";
 import { listDocuments } from "@/lib/data/documents";
 import { listKnowledgeProfiles } from "@/lib/data/knowledge-profiles";
@@ -24,14 +27,19 @@ export default function BotPage({ params }: Props) {
 
 async function EditBot({ params }: Pick<Props, "params">) {
   const { tenantId, botId } = await params;
-  const [tenant, bot, providers, documents, profiles] = await Promise.all([
+  const [tenant, bot, providers, documents, profiles, apiKeys] = await Promise.all([
     getTenant(tenantId),
     getBot(tenantId, botId),
     configuredProviders(tenantId),
     listDocuments(tenantId, botId),
     listKnowledgeProfiles(),
+    listApiKeys(tenantId, botId),
   ]);
   return (
-    <BotEditor key={bot.id} tenant={tenant} bot={bot} configuredProviders={providers} documents={documents} profiles={profiles} />
+    <BotEditor key={bot.id} tenant={tenant} bot={bot} configuredProviders={providers} documents={documents}
+      profiles={profiles}
+      apiKeys={apiKeys}
+      apiUrl={PUBLIC_API_URL}
+    />
   );
 }

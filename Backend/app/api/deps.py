@@ -11,7 +11,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.security import decode_access_token
 from app.db.session import get_db
 from app.models import Admin
-from app.services import token_blocklist
+from app.services import api_keys, token_blocklist
+from app.services.api_keys import KeyContext
 
 bearer_scheme = HTTPBearer(auto_error=False)
 
@@ -67,6 +68,27 @@ async def get_current_admin(db: DbSession, claims: Claims) -> Admin:
 
 
 CurrentAdmin = Annotated[Admin, Depends(get_current_admin)]
+
+
+_client_bearer = HTTPBearer(auto_error=False, description="The bot's secret API key (sk_...)")
+
+
+async def get_key_context(
+    db: DbSession,
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(_client_bearer)],
+) -> KeyContext:
+    """Authenticates a client app by its bot API key."""
+    ctx = await api_keys.authenticate(db, credentials.credentials) if credentials else None
+    if ctx is None:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid or revoked API key",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    return ctx
+
+
+ClientKey = Annotated["KeyContext", Depends(get_key_context)]
 
 
 def get_queue(request: Request) -> ArqRedis:

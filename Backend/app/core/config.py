@@ -54,6 +54,14 @@ class Settings(BaseSettings):
     rag_hnsw_max_scan_tuples: int = 50_000  # cap on rows an HNSW iterative scan may visit
     rag_query_cache_ttl_seconds: int = 86_400  # cache question embeddings for a day (0 disables)
 
+    # Public chat API
+    chat_rate_limit_per_minute: int = 60  # per API key
+    chat_history_messages: int = 20  # previous messages sent to the model for context
+    chat_max_message_chars: int = 4000
+    chat_request_timeout_seconds: float = 60.0
+    anthropic_base_url: str | None = None  # None = SDK default (https://api.anthropic.com)
+    xai_base_url: str = "https://api.x.ai/v1"
+
     # Embedding provider endpoints (overridable for proxies or testing).
     openai_base_url: str = "https://api.openai.com/v1"
     gemini_base_url: str = "https://generativelanguage.googleapis.com/v1beta"
