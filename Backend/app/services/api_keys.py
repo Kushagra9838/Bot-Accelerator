@@ -61,7 +61,9 @@ async def revoke_key(db: AsyncSession, tenant_id: uuid.UUID, bot_id: uuid.UUID, 
 
 @dataclass
 class KeyContext:
-    key: BotApiKey
+    """Who is calling the chat API: a client's backend (with its API key) or the widget (key is None)."""
+
+    key: BotApiKey | None
     bot: Bot
     tenant: Tenant
 

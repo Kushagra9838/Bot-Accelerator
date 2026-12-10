@@ -12,6 +12,7 @@ import {
   RefreshCw,
   Save,
   Settings2,
+  ShieldCheck,
   Trash2,
   Wrench,
   X,
@@ -52,9 +53,10 @@ import {
   type Provider,
   type Tenant,
 } from "@/lib/types";
+import { cn } from "@/lib/utils";
 
 import { createBot, deleteBot, rotateBotKey, updateBot } from "./actions";
-import { ApiAccess } from "./api-access";
+import { ApiAccess, Snippet } from "./api-access";
 import { DocumentsSection } from "./documents-section";
 import { KnowledgeProfilePicker } from "./knowledge-profile-picker";
 import { TestSearch } from "./test-search";
@@ -87,7 +89,7 @@ const TABS = [
     value: "embed",
     label: "Embed",
     icon: Code2,
-    description: "The public key and the websites allowed to load the widget.",
+    description: "Put the chat widget on the tenant's website.",
     fields: ["config.embed"],
   },
   {
@@ -553,10 +555,29 @@ export function BotEditor({
 
               {/* ---------- Embed ---------- */}
               <TabsContent value="embed" className="flex flex-col gap-6">
+                <EmbedStatus
+                  editing={editing}
+                  active={saved.status === "active"}
+                  domains={saved.config.embed.allowed_domains.length}
+                />
+
+                {editing && publicKey && (
+                  <section className="flex flex-col gap-2" aria-label="Install">
+                    <Snippet
+                      label="Install code"
+                      code={`<script src="${apiUrl}/widget.js" data-bot="${publicKey}" async></script>`}
+                    />
+                    <p className="text-xs text-muted-foreground">
+                      Paste it before <code className="font-mono">&lt;/body&gt;</code> on every page where the chat should
+                      appear. It loads the look from the Widget tab, so changes there go live without touching the site.
+                    </p>
+                  </section>
+                )}
+
                 <Field
                   label="Allowed domains"
                   error={domainError ?? err("config.embed.allowed_domains")}
-                  hint="Only these sites can load the widget. Leave empty to block all sites."
+                  hint="Only these sites can load the widget. Use *.example.com for subdomains, and add a port for local testing (localhost:3000). Leave empty to turn the widget off."
                 >
                   <div className="flex gap-2">
                     <Input
@@ -605,6 +626,33 @@ export function BotEditor({
                   )}
                 </Field>
 
+                <Field
+                  label="Daily message limit"
+                  htmlFor="daily-limit"
+                  error={err("config.embed.daily_message_limit")}
+                  hint="Visitor messages per day (UTC) across all widget chats. Caps what anonymous visitors can spend of the tenant's model quota."
+                >
+                  <Input
+                    id="daily-limit"
+                    type="number"
+                    min={1}
+                    max={100000}
+                    className="max-w-40"
+                    value={form.config.embed.daily_message_limit}
+                    onChange={(e) => setSection("embed", { daily_message_limit: e.target.valueAsNumber || 0 })}
+                  />
+                </Field>
+
+                <Alert>
+                  <ShieldCheck />
+                  <AlertTitle>Visitors are anonymous</AlertTitle>
+                  <AlertDescription>
+                    The widget runs in visitors&apos; browsers, so it can&apos;t know who is signed in. It only offers
+                    tools that don&apos;t need a signed-in user, and each browser can only see its own chats. For
+                    account-specific help (orders, bookings), call the bot from the tenant&apos;s backend via the API tab.
+                  </AlertDescription>
+                </Alert>
+
                 <div className="flex flex-col gap-2">
                   <Label>Public key</Label>
                   {editing && publicKey ? (
@@ -618,7 +666,8 @@ export function BotEditor({
                         </Button>
                       </div>
                       <p className="text-xs text-muted-foreground">
-                        Identifies this bot to the chat widget. It&apos;s safe to expose on websites.
+                        Identifies this bot to the widget. It&apos;s public by design; rotating it breaks the install
+                        code on every site until it&apos;s updated.
                       </p>
                     </>
                   ) : (
@@ -689,7 +738,8 @@ export function BotEditor({
                   <div className="flex flex-col gap-1">
                     <Label htmlFor="rag-enabled">Use knowledge base</Label>
                     <p className="text-xs text-muted-foreground">
-                      Answer using this bot&apos;s documents. Retrieval is coming in a later release.
+                      Search this bot&apos;s documents for every message and answer from the best matches. When
+                      off, the bot answers from its prompt and tools only.
                     </p>
                   </div>
                   <Switch
@@ -914,6 +964,35 @@ export function BotEditor({
         </>
       )}
     </>
+  );
+}
+
+function EmbedStatus({ editing, active, domains }: { editing: boolean; active: boolean; domains: number }) {
+  const [tone, title, detail] = !editing
+    ? (["off", "Not installed yet", "Create the bot to get its install code."] as const)
+    : domains === 0
+      ? (["off", "Widget is off", "Add at least one website below, then save, to turn it on."] as const)
+      : !active
+        ? (["warn", "Widget is hidden", "The bot is inactive. Activate it on the General tab to show the widget."] as const)
+        : ([
+            "on",
+            "Widget is live",
+            `Allowed on ${domains} ${domains === 1 ? "website" : "websites"}. Visitors can chat as soon as the code is installed.`,
+          ] as const);
+  return (
+    <div className="flex items-start gap-3 rounded-lg border bg-muted/30 p-3">
+      <span
+        className={cn(
+          "mt-1.5 size-2 shrink-0 rounded-full",
+          tone === "on" ? "bg-emerald-500" : tone === "warn" ? "bg-amber-500" : "bg-muted-foreground/40",
+        )}
+        aria-hidden
+      />
+      <div className="flex flex-col gap-0.5">
+        <span className="text-sm font-medium">{title}</span>
+        <span className="text-xs text-muted-foreground">{detail}</span>
+      </div>
+    </div>
   );
 }
 

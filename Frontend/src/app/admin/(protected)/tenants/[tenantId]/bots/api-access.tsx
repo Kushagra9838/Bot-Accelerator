@@ -151,7 +151,7 @@ export function ApiAccess({
   );
 }
 
-function Snippet({ label, code }: { label: string; code: string }) {
+export function Snippet({ label, code }: { label: string; code: string }) {
   return (
     <div className="flex flex-col gap-1.5">
       <div className="flex items-center justify-between">

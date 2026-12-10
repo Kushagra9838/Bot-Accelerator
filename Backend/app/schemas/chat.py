@@ -27,6 +27,25 @@ class ChatRequest(BaseModel):
         return value
 
 
+# A random id the widget generates and keeps in the visitor's browser (e.g. crypto.randomUUID()).
+VisitorId = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9_-]{16,64}$")]
+
+
+class WidgetChatRequest(BaseModel):
+    message: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
+    conversation_id: uuid.UUID | None = Field(None, description="Omit to start a new conversation")
+    visitor_id: VisitorId = Field(
+        description="The browser's random visitor id; continues its own conversations"
+    )
+
+    @field_validator("message")
+    @classmethod
+    def _limit(cls, value: str) -> str:
+        if len(value) > settings.chat_max_message_chars:
+            raise ValueError(f"message must be at most {settings.chat_max_message_chars} characters")
+        return value
+
+
 class Usage(BaseModel):
     input_tokens: int | None
     output_tokens: int | None

@@ -10,11 +10,11 @@ from sqlalchemy import select
 from app.api.deps import ClientKey, DbSession
 from app.core.config import settings
 from app.core.exceptions import NotFoundError
-from app.models import Conversation, Message, TenantStatus
-from app.schemas.bot import BotConfig
+from app.models import Conversation, Message
 from app.schemas.chat import ChatRequest, ChatResponse, MessageRead, Usage, WidgetConfig
 from app.services import chat as chat_service
 from app.services import rate_limit
+from app.services import widget as widget_service
 
 router = APIRouter(prefix="/chat", tags=["chat"])
 
@@ -67,16 +67,7 @@ async def chat(body: ChatRequest, ctx: ClientKey, db: DbSession):
 @router.get("/config", response_model=WidgetConfig)
 async def widget_config(ctx: ClientKey):
     """The bot's widget appearance from the admin console, so client apps can match it."""
-    widget = BotConfig.model_validate(ctx.bot.config).widget
-    return WidgetConfig(
-        bot_name=ctx.bot.name,
-        display_name=(widget.display_name or "").strip() or ctx.bot.name,
-        welcome_message=widget.welcome_message,
-        primary_color=widget.primary_color,
-        avatar_url=str(widget.avatar_url) if widget.avatar_url else None,
-        position=widget.position,
-        active=ctx.bot.status == "active" and ctx.tenant.status != TenantStatus.SUSPENDED,
-    )
+    return widget_service.widget_config(ctx)
 
 
 @router.get("/conversations/{conversation_id}/messages", response_model=list[MessageRead])

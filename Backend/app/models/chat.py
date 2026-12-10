@@ -34,15 +34,28 @@ class BotApiKey(UUIDPrimaryKeyMixin, Base):
     )
 
 
+class ConversationChannel(StrEnum):
+    API = "api"  # a client's backend with a secret API key
+    WIDGET = "widget"  # the embeddable widget, straight from a visitor's browser
+
+
 class Conversation(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     __tablename__ = "conversations"
-    __table_args__ = (Index("ix_conversations_bot_id_last_message_at", "bot_id", "last_message_at"),)
+    __table_args__ = (
+        Index("ix_conversations_bot_id_last_message_at", "bot_id", "last_message_at"),
+        CheckConstraint("channel IN ('api', 'widget')", name="channel"),
+    )
 
     tenant_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("tenants.id", ondelete="CASCADE"), index=True)
     bot_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("bots.id", ondelete="CASCADE"))
     api_key_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("bot_api_keys.id", ondelete="SET NULL"))
-    # The client's own identifier for its end user (optional, opaque to us).
+    channel: Mapped[str] = mapped_column(String(20), default=ConversationChannel.API, server_default="api")
+    # The client's own identifier for its end user (optional, opaque to us). Trusted: it comes from
+    # the client's backend and is sent to tools as context.user_id. Never set for widget conversations.
     external_user_id: Mapped[str | None] = mapped_column(String(255))
+    # Widget only: a random id the visitor's browser generated. Anyone can send any value, so it only
+    # proves "same browser" (to continue a conversation), never who the visitor is.
+    visitor_id: Mapped[str | None] = mapped_column(String(64))
     message_count: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     last_message_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 

@@ -60,6 +60,10 @@ class Settings(BaseSettings):
     chat_max_message_chars: int = 4000
     chat_request_timeout_seconds: float = 60.0
 
+    # Embeddable widget (public: called from visitors' browsers with the bot's public key).
+    widget_rate_limit_per_minute_per_ip: int = 20
+    widget_rate_limit_per_minute_per_visitor: int = 10
+
     # Tool calling: bots call endpoints on the client's backend (app.services.tools).
     tool_max_rounds: int = 5  # model -> tools -> model cycles per user message
     tool_max_calls_per_round: int = 5

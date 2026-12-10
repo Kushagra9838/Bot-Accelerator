@@ -464,3 +464,16 @@ async def test_failing_tool_still_gets_an_answer(client, setup, order_tool, endp
     r = await client.post(CHAT, json={"message": "x", "user_id": "u1"}, headers=bearer(setup["key"]))
     assert r.status_code == 200 and r.json()["answer"] == "I couldn't look that up right now."
     assert fake_chat.calls[1]["rounds"][0].results[0].is_error
+
+
+async def test_sign_in_note_only_for_held_back_tools(client, auth_headers, setup, order_tool, fake_chat):
+    await client.post(CHAT, json={"message": "where is my order?"}, headers=bearer(setup["key"]))
+    assert "## Requests that need sign-in" in fake_chat.calls[0]["system"]
+    assert ORDER_TOOL["description"] in fake_chat.calls[0]["system"]
+
+    await client.post(CHAT, json={"message": "hi", "user_id": "u1"}, headers=bearer(setup["key"]))
+    assert "sign-in" not in fake_chat.calls[1]["system"]
+
+    await client.patch(f"{setup['base']}/{order_tool['id']}", json={"enabled": False}, headers=auth_headers)
+    await client.post(CHAT, json={"message": "hi"}, headers=bearer(setup["key"]))
+    assert "sign-in" not in fake_chat.calls[2]["system"]  # disabled tools aren't mentioned at all

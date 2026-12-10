@@ -46,7 +46,7 @@ export type BotConfig = {
     avatar_url: string | null;
     position: WidgetPosition;
   };
-  embed: { allowed_domains: string[] };
+  embed: { allowed_domains: string[]; daily_message_limit: number };
   rag: {
     enabled: boolean;
     embedding_provider: EmbeddingProvider;
@@ -96,7 +96,7 @@ export const DEFAULT_BOT_CONFIG: BotConfig = {
     avatar_url: null,
     position: "bottom-right",
   },
-  embed: { allowed_domains: [] },
+  embed: { allowed_domains: [], daily_message_limit: 500 },
   rag: {
     enabled: false,
     embedding_provider: "openai",

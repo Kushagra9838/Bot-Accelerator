@@ -367,23 +367,32 @@ def _definition(tool: BotTool) -> ToolDef:
     )
 
 
-async def load_toolbox(db: AsyncSession, bot: Bot, conversation: Conversation) -> ToolBox | None:
-    """The bot's enabled tools for this conversation. Tools that need a user are left out when
-    the conversation has none, so the model never even sees them."""
-    rows = await db.scalars(
-        select(BotTool).where(BotTool.bot_id == bot.id, BotTool.enabled.is_(True)).order_by(BotTool.name)
+async def load_toolbox(
+    db: AsyncSession, bot: Bot, conversation: Conversation
+) -> tuple[ToolBox | None, list[str]]:
+    """The bot's enabled tools for this conversation, plus the descriptions of tools held back.
+
+    Tools that need a user are left out when the conversation has none (e.g. widget visitors), so the
+    model never sees or calls them. Their descriptions are returned so the model can be told those
+    requests need the user to sign in, instead of guessing an answer.
+    """
+    rows = list(
+        await db.scalars(
+            select(BotTool).where(BotTool.bot_id == bot.id, BotTool.enabled.is_(True)).order_by(BotTool.name)
+        )
     )
     user_id = conversation.external_user_id
+    held_back = [t.description for t in rows if t.requires_user and not user_id]
     tools = {t.name: _definition(t) for t in rows if user_id or not t.requires_user}
     if not tools:
-        return None
+        return None, held_back
     context = {
         "tenant_id": str(bot.tenant_id),
         "bot_id": str(bot.id),
         "conversation_id": str(conversation.id),
         "user_id": user_id,
     }
-    return ToolBox(bot.tenant_id, bot.id, conversation.id, tools, context)
+    return ToolBox(bot.tenant_id, bot.id, conversation.id, tools, context), held_back
 
 
 def _logged_arguments(arguments: dict[str, Any] | None) -> dict[str, Any] | None:

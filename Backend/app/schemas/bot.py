@@ -39,6 +39,7 @@ def _validate_domains(domains: list[str]) -> list[str]:
 
 
 AllowedDomains = Annotated[list[str], Field(max_length=50), AfterValidator(_validate_domains)]
+DailyMessageLimit = Annotated[int, Field(ge=1, le=100_000)]
 TopK = Annotated[int, Field(ge=1, le=20)]
 EmbeddingProvider = Literal["openai", "google"]  # Anthropic has no embeddings API
 MinSimilarity = Annotated[float, Field(ge=0.0, le=1.0)]
@@ -69,6 +70,10 @@ class WidgetSettings(BaseModel):
 class EmbedSettings(BaseModel):
     allowed_domains: AllowedDomains = Field(
         default_factory=list, description="Sites allowed to embed the widget. Empty = none allowed."
+    )
+    # The widget is public, so this caps what anonymous visitors can spend of the tenant's model quota.
+    daily_message_limit: DailyMessageLimit = Field(
+        500, description="Visitor messages per UTC day across all widget conversations"
     )
 
 
@@ -124,6 +129,7 @@ class WidgetSettingsUpdate(BaseModel):
 
 class EmbedSettingsUpdate(BaseModel):
     allowed_domains: AllowedDomains = None
+    daily_message_limit: DailyMessageLimit = None
 
 
 class RagSettingsUpdate(BaseModel):
