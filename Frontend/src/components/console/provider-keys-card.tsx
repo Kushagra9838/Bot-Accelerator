@@ -26,7 +26,19 @@ import { removeProviderKey, setProviderKey } from "./key-actions";
 /** `updatedLabel` is formatted on the server so it can't differ between server and browser rendering. */
 export type ProviderKeyRow = ProviderKeyStatus & { updatedLabel: string | null };
 
-export function ProviderKeysCard({ tenantId, keys }: { tenantId: string; keys: ProviderKeyRow[] }) {
+export function ProviderKeysCard({
+  tenantId,
+  keys,
+  canEdit,
+  readOnlyNote,
+}: {
+  tenantId: string;
+  keys: ProviderKeyRow[];
+  /** Only the tenant's owners add, replace or remove keys (it's their account and bill). */
+  canEdit: boolean;
+  /** Shown instead of the buttons when the viewer can't change keys. */
+  readOnlyNote?: string;
+}) {
   const [editing, setEditing] = useState<Provider | null>(null);
   const [removing, setRemoving] = useState<Provider | null>(null);
 
@@ -48,12 +60,18 @@ export function ProviderKeysCard({ tenantId, keys }: { tenantId: string; keys: P
       <CardHeader>
         <CardTitle className="flex items-center gap-2 text-base">
           <KeyRound className="size-4" />
-          API keys
+          Provider keys
         </CardTitle>
         <CardDescription>
-          The tenant&apos;s own provider keys, used for their bots. Keys are encrypted and can&apos;t be viewed again
-          after saving.
+          AI provider keys the bots use, billed to the account each key belongs to. Keys are encrypted and can&apos;t
+          be viewed again after saving.
         </CardDescription>
+        {!canEdit && readOnlyNote && (
+          <p className="mt-2 flex items-center gap-1.5 text-xs text-muted-foreground">
+            <Lock className="size-3" />
+            {readOnlyNote}
+          </p>
+        )}
       </CardHeader>
       <CardContent>
         <ul className="divide-y">
@@ -72,7 +90,11 @@ export function ProviderKeysCard({ tenantId, keys }: { tenantId: string; keys: P
                 )}
               </div>
               <div className="flex items-center gap-2">
-                {key.configured ? (
+                {!canEdit ? (
+                  <Badge variant={key.configured ? "secondary" : "outline"}>
+                    {key.configured ? "Configured" : "Not set"}
+                  </Badge>
+                ) : key.configured ? (
                   <>
                     <Badge variant="secondary">Configured</Badge>
                     <Button variant="outline" size="sm" onClick={() => setEditing(key.provider)}>

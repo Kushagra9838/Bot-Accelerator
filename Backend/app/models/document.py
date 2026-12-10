@@ -61,6 +61,9 @@ class Document(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     uploaded_by_admin_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("admins.id", ondelete="SET NULL")
     )
+    uploaded_by_user_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("tenant_users.id", ondelete="SET NULL")
+    )
 
 
 class DocumentChunk(Base):

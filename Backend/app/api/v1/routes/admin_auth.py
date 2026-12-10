@@ -1,6 +1,7 @@
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, HTTPException, Request, status
 
 from app.api.deps import Claims, CurrentAdmin, DbSession
+from app.api.v1.routes.auth import limit_login
 from app.schemas.auth import AdminRead, ChangePasswordRequest, LoginRequest, TokenResponse
 from app.services import auth as auth_service
 from app.services import token_blocklist
@@ -9,7 +10,9 @@ router = APIRouter(prefix="/admin/auth", tags=["admin-auth"])
 
 
 @router.post("/login", response_model=TokenResponse)
-async def login(body: LoginRequest, db: DbSession):
+async def login(body: LoginRequest, request: Request, db: DbSession):
+    """Sign in as the platform's super admin. Tenant users sign in at /tenant/auth/login."""
+    await limit_login(request, body.email)
     try:
         admin = await auth_service.authenticate_admin(db, body.email, body.password)
     except auth_service.AuthError as e:

@@ -24,14 +24,14 @@ TOOL = {
 
 
 @pytest.fixture
-async def setup(client, auth_headers):
+async def setup(client, auth_headers, tenant_login):
     tenant = (
         await client.post(TENANTS, json={"name": f"Widget {uuid.uuid4().hex[:6]}"}, headers=auth_headers)
     ).json()
     await client.put(
         f"{TENANTS}/{tenant['id']}/provider-keys/openai",
         json={"api_key": "sk-openai-key"},
-        headers=auth_headers,
+        headers=await tenant_login(tenant["id"]),
     )
     bot = (
         await client.post(
@@ -265,8 +265,11 @@ async def test_provider_errors_are_hidden_from_visitors(client, setup, fake_chat
     assert events[-1] == ("error", {"error": "Sorry, I can't reply right now. Please try again in a moment."})
 
 
-async def test_missing_provider_key_is_hidden_from_visitors(client, auth_headers, setup, fake_chat):
-    await client.delete(f"{TENANTS}/{setup['tenant']['id']}/provider-keys/openai", headers=auth_headers)
+async def test_missing_provider_key_is_hidden_from_visitors(
+    client, auth_headers, tenant_login, setup, fake_chat
+):
+    owner = await tenant_login(setup["tenant"]["id"])
+    await client.delete(f"{TENANTS}/{setup['tenant']['id']}/provider-keys/openai", headers=owner)
     await client.patch(setup["bot_url"], json={"status": "active"}, headers=auth_headers)
     r = await chat(client, setup)
     assert r.status_code == 503 and "OpenAI" not in r.text

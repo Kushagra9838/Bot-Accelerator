@@ -19,7 +19,7 @@ KB = b"# Warranty\n\n## Hybrid battery\n\nThe hybrid battery warranty is 10 year
 
 
 @pytest.fixture
-async def setup(client, auth_headers):
+async def setup(client, auth_headers, tenant_login):
     tenant = (
         await client.post(TENANTS, json={"name": f"Chat {uuid.uuid4().hex[:6]}"}, headers=auth_headers)
     ).json()
@@ -27,7 +27,7 @@ async def setup(client, auth_headers):
         await client.put(
             f"{TENANTS}/{tenant['id']}/provider-keys/{provider}",
             json={"api_key": f"sk-{provider}-tenant-key"},
-            headers=auth_headers,
+            headers=await tenant_login(tenant["id"]),
         )
     bot = (
         await client.post(

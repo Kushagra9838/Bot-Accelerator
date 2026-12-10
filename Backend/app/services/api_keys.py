@@ -10,7 +10,8 @@ from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.exceptions import NotFoundError
-from app.models import Admin, Bot, BotApiKey, Tenant
+from app.models import Bot, BotApiKey, Tenant
+from app.services.auth import Principal
 from app.services.bots import get_bot
 
 KEY_PREFIX = "sk_"
@@ -22,7 +23,7 @@ def _hash(raw_key: str) -> str:
 
 
 async def create_key(
-    db: AsyncSession, tenant_id: uuid.UUID, bot_id: uuid.UUID, name: str, admin: Admin
+    db: AsyncSession, tenant_id: uuid.UUID, bot_id: uuid.UUID, name: str, by: Principal
 ) -> tuple[BotApiKey, str]:
     """Returns the row and the plaintext key. The plaintext is never stored or retrievable again."""
     await get_bot(db, tenant_id, bot_id)
@@ -33,7 +34,7 @@ async def create_key(
         name=name,
         key_hash=_hash(raw),
         key_prefix=raw[:10],
-        created_by_admin_id=admin.id,
+        **by.stamp("created_by"),
     )
     db.add(key)
     await db.commit()

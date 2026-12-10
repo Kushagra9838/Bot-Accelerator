@@ -1,11 +1,21 @@
 "use client";
 
-import { Bot, Building2, LayoutDashboard, LogOut, UserRound } from "lucide-react";
+import {
+  Activity,
+  Bot,
+  Building2,
+  KeyRound,
+  LayoutDashboard,
+  LogOut,
+  MessagesSquare,
+  Settings,
+  UserRound,
+  Users,
+} from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { type ReactNode, Suspense } from "react";
 
-import { logout } from "@/app/admin/actions";
 import {
   Sidebar,
   SidebarContent,
@@ -19,27 +29,51 @@ import {
   SidebarMenuItem,
   SidebarRail,
 } from "@/components/ui/sidebar";
+import { logout } from "@/lib/auth/actions";
 
-import { ThemeMenu } from "./theme-menu";
+import { ThemeMenu } from "@/components/admin/theme-menu";
 
-const NAV = [
-  { href: "/admin", label: "Dashboard", icon: LayoutDashboard, exact: true },
-  { href: "/admin/tenants", label: "Tenants", icon: Building2, exact: false },
-];
+export type ConsoleArea = "admin" | "tenant";
 
-export function AppSidebar({ account }: { account: ReactNode }) {
+// Icons can't be passed from Server Components, so each area's nav lives here.
+const NAV = {
+  admin: [
+    { href: "/admin", label: "Dashboard", icon: LayoutDashboard, exact: true },
+    { href: "/admin/tenants", label: "Tenants", icon: Building2, exact: false },
+  ],
+  tenant: [
+    { href: "/dashboard", label: "Overview", icon: LayoutDashboard, exact: true },
+    { href: "/dashboard/bots", label: "Bots", icon: Bot, exact: false },
+    { href: "/dashboard/keys", label: "Provider keys", icon: KeyRound, exact: false },
+    { href: "/dashboard/team", label: "Team", icon: Users, exact: false },
+    { href: "/dashboard/activity", label: "Activity", icon: Activity, exact: false },
+    { href: "/dashboard/account", label: "Account", icon: Settings, exact: false },
+  ],
+};
+
+export function AppSidebar({
+  area,
+  title,
+  account,
+}: {
+  area: ConsoleArea;
+  /** Shown under the product name: "Admin console" or the tenant's name. */
+  title: ReactNode;
+  account: ReactNode;
+}) {
+  const home = area === "admin" ? "/admin" : "/dashboard";
   return (
     <Sidebar collapsible="icon" variant="inset">
       <SidebarHeader>
         <SidebarMenu>
           <SidebarMenuItem>
-            <SidebarMenuButton size="lg" render={<Link href="/admin" />}>
+            <SidebarMenuButton size="lg" render={<Link href={home} />}>
               <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground shadow-sm">
-                <Bot className="size-4" />
+                {area === "admin" ? <Bot className="size-4" /> : <MessagesSquare className="size-4" />}
               </span>
-              <span className="flex flex-col leading-tight">
+              <span className="flex min-w-0 flex-col leading-tight">
                 <span className="font-semibold tracking-tight text-foreground">BOT</span>
-                <span className="text-xs text-muted-foreground">Admin console</span>
+                <span className="truncate text-xs text-muted-foreground">{title}</span>
               </span>
             </SidebarMenuButton>
           </SidebarMenuItem>
@@ -48,11 +82,11 @@ export function AppSidebar({ account }: { account: ReactNode }) {
 
       <SidebarContent>
         <SidebarGroup>
-          <SidebarGroupLabel>Workspace</SidebarGroupLabel>
+          <SidebarGroupLabel>{area === "admin" ? "Platform" : "Workspace"}</SidebarGroupLabel>
           <SidebarGroupContent>
             {/* The pathname is request-time data; render the nav without highlighting until it streams in. */}
-            <Suspense fallback={<NavItems pathname={null} />}>
-              <ActiveNavItems />
+            <Suspense fallback={<NavItems area={area} pathname={null} />}>
+              <ActiveNavItems area={area} />
             </Suspense>
           </SidebarGroupContent>
         </SidebarGroup>
@@ -86,14 +120,14 @@ export function AppSidebar({ account }: { account: ReactNode }) {
   );
 }
 
-function ActiveNavItems() {
-  return <NavItems pathname={usePathname()} />;
+function ActiveNavItems({ area }: { area: ConsoleArea }) {
+  return <NavItems area={area} pathname={usePathname()} />;
 }
 
-function NavItems({ pathname }: { pathname: string | null }) {
+function NavItems({ area, pathname }: { area: ConsoleArea; pathname: string | null }) {
   return (
     <SidebarMenu>
-      {NAV.map(({ href, label, icon: Icon, exact }) => (
+      {NAV[area].map(({ href, label, icon: Icon, exact }) => (
         <SidebarMenuItem key={href}>
           <SidebarMenuButton
             isActive={pathname !== null && (exact ? pathname === href : pathname.startsWith(href))}

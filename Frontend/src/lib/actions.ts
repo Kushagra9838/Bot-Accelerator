@@ -1,5 +1,6 @@
 import "server-only";
 
+import { revalidatePath } from "next/cache";
 import { unstable_rethrow } from "next/navigation";
 
 import { ApiError } from "@/lib/api";
@@ -33,4 +34,10 @@ export async function runAction<T>(fn: () => Promise<T>): Promise<ActionResult<T
     console.error("Action failed", error);
     return { ok: false, error: "Something went wrong. Please try again." };
   }
+}
+
+/** Refreshes both consoles after a change (the super admin and tenant users can see the same data). */
+export function revalidateConsole() {
+  revalidatePath("/admin", "layout");
+  revalidatePath("/dashboard", "layout");
 }

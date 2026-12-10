@@ -1,10 +1,9 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
-import { runAction } from "@/lib/actions";
-import { adminFetch } from "@/lib/auth/dal";
+import { revalidateConsole, runAction } from "@/lib/actions";
+import { consoleFetch } from "@/lib/auth/dal";
 import type { ActionResult, Tenant, TenantInput, TenantStatus } from "@/lib/types";
 
 const url = (id: string) => `/admin/tenants/${encodeURIComponent(id)}`;
@@ -19,15 +18,15 @@ function withSlugConflict(result: ActionResult<Tenant>): ActionResult<Tenant> {
 
 export async function createTenant(input: TenantInput): Promise<ActionResult<Tenant>> {
   const result = await runAction(() =>
-    adminFetch<Tenant>("/admin/tenants", { method: "POST", body: JSON.stringify(input) }),
+    consoleFetch<Tenant>("/admin/tenants", { method: "POST", body: JSON.stringify(input) }),
   );
-  if (result.ok) revalidatePath("/admin", "layout");
+  if (result.ok) revalidateConsole();
   return withSlugConflict(result);
 }
 
 export async function updateTenant(id: string, input: Partial<TenantInput>): Promise<ActionResult<Tenant>> {
-  const result = await runAction(() => adminFetch<Tenant>(url(id), { method: "PATCH", body: JSON.stringify(input) }));
-  if (result.ok) revalidatePath("/admin", "layout");
+  const result = await runAction(() => consoleFetch<Tenant>(url(id), { method: "PATCH", body: JSON.stringify(input) }));
+  if (result.ok) revalidateConsole();
   return withSlugConflict(result);
 }
 
@@ -37,9 +36,9 @@ export async function setTenantStatus(id: string, status: TenantStatus) {
 
 /** Deletes the tenant (and its bots). Pass `redirectTo` when called from a page that will no longer exist. */
 export async function deleteTenant(id: string, redirectTo?: string): Promise<ActionResult> {
-  const result = await runAction(() => adminFetch<undefined>(url(id), { method: "DELETE" }));
+  const result = await runAction(() => consoleFetch<undefined>(url(id), { method: "DELETE" }));
   if (!result.ok) return result;
-  revalidatePath("/admin", "layout");
+  revalidateConsole();
   if (redirectTo) redirect(redirectTo);
   return result;
 }

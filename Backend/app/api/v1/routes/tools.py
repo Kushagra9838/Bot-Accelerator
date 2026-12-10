@@ -3,7 +3,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query, status
 
-from app.api.deps import CurrentAdmin, DbSession, get_current_admin
+from app.api.deps import DbSession, TenantAccess, require_tenant_access
 from app.schemas.tool import (
     ToolCallRead,
     ToolCreate,
@@ -18,7 +18,7 @@ from app.services import tools as tool_service
 router = APIRouter(
     prefix="/admin/tenants/{tenant_id}/bots/{bot_id}/tools",
     tags=["admin-tools"],
-    dependencies=[Depends(get_current_admin)],
+    dependencies=[Depends(require_tenant_access)],
 )
 
 
@@ -33,10 +33,10 @@ async def list_tools(tenant_id: uuid.UUID, bot_id: uuid.UUID, db: DbSession):
 
 @router.post("", response_model=ToolWithSecret, status_code=status.HTTP_201_CREATED)
 async def create_tool(
-    tenant_id: uuid.UUID, bot_id: uuid.UUID, body: ToolCreate, admin: CurrentAdmin, db: DbSession
+    tenant_id: uuid.UUID, bot_id: uuid.UUID, body: ToolCreate, by: TenantAccess, db: DbSession
 ):
     """Registers an endpoint on the client's backend. The signing secret is returned once."""
-    tool, secret = await tool_service.create_tool(db, tenant_id, bot_id, body, admin)
+    tool, secret = await tool_service.create_tool(db, tenant_id, bot_id, body, by)
     return _with_secret(tool, secret)
 
 

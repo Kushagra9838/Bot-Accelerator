@@ -1,33 +1,32 @@
-import { Bot, Plus, SearchX } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 
-import { EmptyState } from "@/components/admin/empty-state";
-import { ListFilters } from "@/components/admin/list-filters";
 import { PageHeader } from "@/components/admin/page-header";
-import { Pagination } from "@/components/admin/pagination";
 import { StatusBadge } from "@/components/admin/status-badge";
-import { Button } from "@/components/ui/button";
+import { ActivityPanel } from "@/components/console/activity-panel";
+import { BotsSection } from "@/components/console/bots-section";
+import { ProviderKeysCard } from "@/components/console/provider-keys-card";
+import { TeamPanel } from "@/components/console/team-panel";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { listBots } from "@/lib/data/bots";
 import { listProviderKeys } from "@/lib/data/provider-keys";
+import { listUsers } from "@/lib/data/team";
 import { getTenant } from "@/lib/data/tenants";
 import { formatDate, formatDateTime, initials } from "@/lib/format";
-import { PAGE_SIZE, parseListParams } from "@/lib/list-params";
 import { cn } from "@/lib/utils";
 
 import { TenantActions } from "../tenant-actions";
-import { ProviderKeysCard } from "./provider-keys-card";
+
 
 export const metadata: Metadata = { title: "Tenant · BOT Admin" };
 
-const BOT_STATUSES = ["active", "inactive"] as const;
 const TABS = [
   { value: "bots", label: "Bots" },
+  { value: "team", label: "Team" },
   { value: "keys", label: "Provider keys" },
+  { value: "activity", label: "Activity" },
   { value: "details", label: "Details" },
 ] as const;
 type Tab = (typeof TABS)[number]["value"];
@@ -86,9 +85,14 @@ async function TenantHeader({ params }: Pick<Props, "params">) {
 async function TenantTabs({ params, searchParams }: Props) {
   const { tenantId } = await params;
   const active = tabOf(await searchParams);
-  const [bots, keys] = await Promise.all([listBots(tenantId, { page: 1 }), listProviderKeys(tenantId)]);
+  const [bots, keys, users] = await Promise.all([
+    listBots(tenantId, { page: 1 }),
+    listProviderKeys(tenantId),
+    listUsers(tenantId),
+  ]);
   const counts: Partial<Record<Tab, number>> = {
     bots: bots.total,
+    team: users.length,
     keys: keys.filter((k) => k.configured).length,
   };
 
@@ -118,20 +122,21 @@ async function TenantTabs({ params, searchParams }: Props) {
 }
 
 async function TabPanel({ params, searchParams }: Props) {
-  const tab = tabOf(await searchParams);
-  if (tab === "keys") return <ProviderKeys params={params} />;
-  if (tab === "details") return <TenantDetails params={params} />;
-  return (
-    <section className="flex flex-col gap-4" aria-label="Bots">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <Suspense>
-          <ListFilters statuses={BOT_STATUSES} searchPlaceholder="Search bots…" />
-        </Suspense>
-        <NewBotButton params={params} />
-      </div>
-      <BotsTable params={params} searchParams={searchParams} />
-    </section>
-  );
+  const { tenantId } = await params;
+  const raw = await searchParams;
+  const base = `/admin/tenants/${tenantId}`;
+  switch (tabOf(raw)) {
+    case "team":
+      return <TeamPanel tenantId={tenantId} />;
+    case "keys":
+      return <ProviderKeys params={params} />;
+    case "activity":
+      return <ActivityPanel tenantId={tenantId} basePath={base} />;
+    case "details":
+      return <TenantDetails params={params} />;
+    default:
+      return <BotsSection tenantId={tenantId} searchParams={raw} paths={{ base, listPath: base }} />;
+  }
 }
 
 async function TenantDetails({ params }: Pick<Props, "params">) {
@@ -172,103 +177,13 @@ async function ProviderKeys({ params }: Pick<Props, "params">) {
     ...key,
     updatedLabel: key.updated_at ? formatDateTime(key.updated_at) : null,
   }));
-  return <ProviderKeysCard tenantId={tenantId} keys={keys} />;
-}
-
-async function NewBotButton({ params }: Pick<Props, "params">) {
-  const { tenantId } = await params;
   return (
-    <Button render={<Link href={`/admin/tenants/${tenantId}/bots/new`} />}>
-      <Plus />
-      New bot
-    </Button>
-  );
-}
-
-async function BotsTable({ params, searchParams }: Props) {
-  const { tenantId } = await params;
-  const raw = await searchParams;
-  const list = parseListParams(raw, BOT_STATUSES);
-  const { items, total } = await listBots(tenantId, list);
-  const filtered = Boolean(list.search || list.status);
-
-  return (
-    <div className="flex flex-col gap-4">
-      <Card className="overflow-hidden py-0">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead className="pl-4">Name</TableHead>
-              <TableHead className="hidden md:table-cell">Model</TableHead>
-              <TableHead>Status</TableHead>
-              <TableHead className="hidden sm:table-cell">Knowledge</TableHead>
-              <TableHead className="hidden pr-4 sm:table-cell">Created</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {items.length === 0 ? (
-              <TableRow className="hover:bg-transparent">
-                <TableCell colSpan={5} className="p-4 whitespace-normal">
-                  {filtered ? (
-                    <EmptyState
-                      icon={SearchX}
-                      title="No bots match these filters"
-                      description="Try a different search or status."
-                      className="border-0 bg-transparent"
-                      action={
-                        <Button variant="outline" size="sm" render={<Link href={`/admin/tenants/${tenantId}`} />}>
-                          Clear filters
-                        </Button>
-                      }
-                    />
-                  ) : (
-                    <EmptyState
-                      icon={Bot}
-                      title="No bots yet"
-                      description="Create a bot, give it a model and knowledge, then embed it on the tenant's site."
-                      className="border-0 bg-transparent"
-                      action={<NewBotButton params={params} />}
-                    />
-                  )}
-                </TableCell>
-              </TableRow>
-            ) : (
-              items.map((bot) => (
-                <TableRow key={bot.id}>
-                  <TableCell className="pl-4">
-                    <Link href={`/admin/tenants/${tenantId}/bots/${bot.id}`} className="font-medium hover:underline">
-                      {bot.name}
-                    </Link>
-                    {bot.description && (
-                      <div className="max-w-xs truncate text-xs text-muted-foreground">{bot.description}</div>
-                    )}
-                  </TableCell>
-                  <TableCell className="hidden text-muted-foreground md:table-cell">
-                    <span className="font-mono text-xs">{bot.config.model.model}</span>
-                  </TableCell>
-                  <TableCell>
-                    <StatusBadge status={bot.status} />
-                  </TableCell>
-                  <TableCell className="hidden text-muted-foreground sm:table-cell">
-                    {bot.config.rag.enabled ? `On · top ${bot.config.rag.top_k}` : "Off"}
-                  </TableCell>
-                  <TableCell className="hidden pr-4 text-muted-foreground sm:table-cell">
-                    {formatDate(bot.created_at)}
-                  </TableCell>
-                </TableRow>
-              ))
-            )}
-          </TableBody>
-        </Table>
-      </Card>
-      <Pagination
-        pathname={`/admin/tenants/${tenantId}`}
-        searchParams={raw}
-        page={list.page}
-        pageSize={PAGE_SIZE}
-        total={total}
-      />
-    </div>
+    <ProviderKeysCard
+      tenantId={tenantId}
+      keys={keys}
+      canEdit={false}
+      readOnlyNote="Only the tenant's owners can add or change keys (they're billed to the tenant's accounts)."
+    />
   );
 }
 

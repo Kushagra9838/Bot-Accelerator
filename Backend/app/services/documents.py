@@ -10,9 +10,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.exceptions import ConflictError, InvalidInputError, NotFoundError
 from app.core.storage import get_storage
-from app.models import Admin, Bot, Document, DocumentChunk, DocumentStatus
+from app.models import Bot, Document, DocumentChunk, DocumentStatus
 from app.schemas.bot import BotConfig
 from app.services import embeddings
+from app.services.auth import Principal
 from app.services.bots import get_bot
 from app.services.chunking import chunk_document
 from app.services.document_extraction import (
@@ -34,7 +35,12 @@ def _storage_key(doc: Document) -> str:
 
 
 async def upload_document(
-    db: AsyncSession, tenant_id: uuid.UUID, bot_id: uuid.UUID, filename: str | None, data: bytes, admin: Admin
+    db: AsyncSession,
+    tenant_id: uuid.UUID,
+    bot_id: uuid.UUID,
+    filename: str | None,
+    data: bytes,
+    by: Principal,
 ) -> Document:
     await get_bot(db, tenant_id, bot_id)
     name = clean_filename(filename)
@@ -60,7 +66,7 @@ async def upload_document(
         size_bytes=len(data),
         sha256=sha256,
         status=DocumentStatus.UPLOADED,
-        uploaded_by_admin_id=admin.id,
+        **by.stamp("uploaded_by"),
     )
     doc.storage_key = _storage_key(doc)
 

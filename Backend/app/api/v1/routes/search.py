@@ -2,14 +2,14 @@ import uuid
 
 from fastapi import APIRouter, Depends
 
-from app.api.deps import DbSession, get_current_admin
+from app.api.deps import DbSession, require_tenant_access
 from app.schemas.search import SearchHitRead, SearchRequest, SearchResponse
 from app.services import retrieval
 
 router = APIRouter(
     prefix="/admin/tenants/{tenant_id}/bots/{bot_id}/search",
     tags=["admin-search"],
-    dependencies=[Depends(get_current_admin)],
+    dependencies=[Depends(require_tenant_access)],
 )
 
 

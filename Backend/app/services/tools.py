@@ -38,9 +38,10 @@ from app.core.config import settings
 from app.core.crypto import get_secret_box
 from app.core.exceptions import ConflictError, InvalidInputError, NotFoundError
 from app.db.session import SessionLocal
-from app.models import Admin, Bot, BotTool, Conversation, ToolCallLog
+from app.models import Bot, BotTool, Conversation, ToolCallLog
 from app.schemas.tool import ToolCreate, ToolUpdate
 from app.services import llm, rate_limit
+from app.services.auth import Principal
 from app.services.bots import get_bot
 
 logger = logging.getLogger(__name__)
@@ -483,7 +484,7 @@ async def get_tool(db: AsyncSession, tenant_id: uuid.UUID, bot_id: uuid.UUID, to
 
 
 async def create_tool(
-    db: AsyncSession, tenant_id: uuid.UUID, bot_id: uuid.UUID, data: ToolCreate, admin: Admin
+    db: AsyncSession, tenant_id: uuid.UUID, bot_id: uuid.UUID, data: ToolCreate, by: Principal
 ) -> tuple[BotTool, str]:
     """Returns the tool and its signing secret. The secret can't be retrieved again, only rotated."""
     await get_bot(db, tenant_id, bot_id)
@@ -504,7 +505,7 @@ async def create_tool(
         requires_user=data.requires_user,
         enabled=data.enabled,
         secret_ciphertext=get_secret_box().encrypt(secret, _aad(tool_id)),
-        created_by_admin_id=admin.id,
+        **by.stamp("created_by"),
     )
     db.add(tool)
     await _commit_unique_name(db)

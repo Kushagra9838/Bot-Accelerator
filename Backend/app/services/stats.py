@@ -1,6 +1,7 @@
+import uuid
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import Date, case, cast, func, select
+from sqlalchemy import Date, case, cast, func, select, true
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import (
@@ -30,9 +31,11 @@ def _count_if(condition):
     return func.count(case((condition, 1)))
 
 
-async def platform_stats(db: AsyncSession, *, days: int) -> PlatformStats:
+async def platform_stats(db: AsyncSession, *, days: int, tenant_id: uuid.UUID | None = None) -> PlatformStats:
+    """Platform-wide numbers, or one tenant's when `tenant_id` is given."""
+    in_tenant = (lambda column: column == tenant_id) if tenant_id else (lambda column: true())
     # Tenant deletion soft-deletes its bots too, so "live bot" covers both.
-    live_bot_ids = select(Bot.id).where(Bot.deleted_at.is_(None))
+    live_bot_ids = select(Bot.id).where(Bot.deleted_at.is_(None), in_tenant(Bot.tenant_id))
 
     tenants = (
         await db.execute(
@@ -40,12 +43,14 @@ async def platform_stats(db: AsyncSession, *, days: int) -> PlatformStats:
                 func.count(),
                 _count_if(Tenant.status == TenantStatus.ACTIVE),
                 _count_if(Tenant.status == TenantStatus.SUSPENDED),
-            ).where(Tenant.deleted_at.is_(None))
+            ).where(Tenant.deleted_at.is_(None), in_tenant(Tenant.id))
         )
     ).one()
     bots = (
         await db.execute(
-            select(func.count(), _count_if(Bot.status == BotStatus.ACTIVE)).where(Bot.deleted_at.is_(None))
+            select(func.count(), _count_if(Bot.status == BotStatus.ACTIVE)).where(
+                Bot.deleted_at.is_(None), in_tenant(Bot.tenant_id)
+            )
         )
     ).one()
     documents = (

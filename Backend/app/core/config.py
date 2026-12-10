@@ -28,6 +28,11 @@ class Settings(BaseSettings):
     jwt_secret: str = "change-me-in-production-use-a-long-random-string"
     jwt_algorithm: str = "HS256"
     access_token_expire_minutes: int = 60
+    # Sign-in attempts per minute, for both sign-in pages. Per IP is higher: offices share one address.
+    login_attempts_per_minute: int = 10  # per email
+    login_attempts_per_minute_per_ip: int = 50
+    invite_expire_days: int = 7
+    invite_attempts_per_minute: int = 20  # per IP, for opening and accepting invite links
 
     admin_email: str = "admin@example.com"
     admin_password: str = "admin123"

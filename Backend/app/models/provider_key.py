@@ -33,3 +33,6 @@ class TenantProviderKey(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     updated_by_admin_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("admins.id", ondelete="SET NULL")
     )
+    updated_by_user_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("tenant_users.id", ondelete="SET NULL")
+    )

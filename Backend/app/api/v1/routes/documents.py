@@ -3,7 +3,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, UploadFile, status
 
-from app.api.deps import CurrentAdmin, DbSession, Queue, get_current_admin
+from app.api.deps import DbSession, Queue, TenantAccess, require_tenant_access
 from app.core.config import settings
 from app.schemas.common import Page
 from app.schemas.document import ChunkRead, DocumentRead
@@ -12,7 +12,7 @@ from app.services import documents as document_service
 router = APIRouter(
     prefix="/admin/tenants/{tenant_id}/bots/{bot_id}/documents",
     tags=["admin-documents"],
-    dependencies=[Depends(get_current_admin)],
+    dependencies=[Depends(require_tenant_access)],
 )
 
 _READ_CHUNK = 1024 * 1024
@@ -35,7 +35,7 @@ async def upload_document(
     bot_id: uuid.UUID,
     file: UploadFile,
     request: Request,
-    admin: CurrentAdmin,
+    by: TenantAccess,
     db: DbSession,
     queue: Queue,
 ):
@@ -47,7 +47,7 @@ async def upload_document(
             status.HTTP_413_CONTENT_TOO_LARGE, f"Files must be {settings.max_upload_mb} MB or smaller"
         )
     data = await _read_limited(file, limit)
-    doc = await document_service.upload_document(db, tenant_id, bot_id, file.filename, data, admin)
+    doc = await document_service.upload_document(db, tenant_id, bot_id, file.filename, data, by)
     await queue.enqueue_job("process_document", str(doc.id))
     return doc
 

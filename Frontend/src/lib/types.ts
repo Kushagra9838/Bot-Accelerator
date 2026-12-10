@@ -238,3 +238,30 @@ export type PlatformStats = {
   messages_by_day: { date: string; count: number }[];
   top_bots: { bot_id: string; bot_name: string; tenant_id: string; tenant_name: string; messages: number }[];
 };
+
+export type TenantRole = "owner" | "member";
+
+export type TenantUser = {
+  id: string;
+  email: string;
+  name: string;
+  role: TenantRole;
+  is_active: boolean;
+  last_login_at: string | null;
+  created_at: string;
+};
+
+export type Invite = { id: string; email: string; role: TenantRole; expires_at: string; created_at: string };
+/** Returned once when an invite is created; the link is /invite/<token>. */
+export type CreatedInvite = Invite & { token: string };
+export type InvitePreview = { tenant_name: string; email: string; role: TenantRole; expires_at: string };
+
+/** One change in a tenant's activity log. */
+export type ActivityEvent = {
+  id: string;
+  actor_type: "admin" | "tenant_user";
+  actor_email: string;
+  action: string;
+  target: Record<string, string>;
+  created_at: string;
+};

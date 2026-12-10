@@ -1,7 +1,7 @@
 "use server";
 
 import { runAction } from "@/lib/actions";
-import { adminFetch } from "@/lib/auth/dal";
+import { consoleFetch } from "@/lib/auth/dal";
 import { documentsPath, listDocuments } from "@/lib/data/documents";
 import type { ActionResult, BotDocument, DocumentChunk, Page, SearchResponse } from "@/lib/types";
 
@@ -13,7 +13,7 @@ export async function uploadDocument(tenantId: string, botId: string, formData: 
   if (!(file instanceof File) || file.size === 0) return { ok: false, error: "Choose a file to upload." };
   const body = new FormData();
   body.set("file", file, file.name);
-  return runAction(() => adminFetch<BotDocument>(documentsPath(tenantId, botId), { method: "POST", body }));
+  return runAction(() => consoleFetch<BotDocument>(documentsPath(tenantId, botId), { method: "POST", body }));
 }
 
 export async function fetchDocuments(tenantId: string, botId: string): Promise<ActionResult<BotDocument[]>> {
@@ -27,7 +27,7 @@ export async function fetchChunks(
   offset: number,
 ): Promise<ActionResult<Page<DocumentChunk>>> {
   return runAction(() =>
-    adminFetch<Page<DocumentChunk>>(`${docPath(tenantId, botId, documentId)}/chunks?limit=20&offset=${offset}`),
+    consoleFetch<Page<DocumentChunk>>(`${docPath(tenantId, botId, documentId)}/chunks?limit=20&offset=${offset}`),
   );
 }
 
@@ -36,11 +36,11 @@ export async function reprocessDocument(
   botId: string,
   documentId: string,
 ): Promise<ActionResult<BotDocument>> {
-  return runAction(() => adminFetch<BotDocument>(`${docPath(tenantId, botId, documentId)}/reprocess`, { method: "POST" }));
+  return runAction(() => consoleFetch<BotDocument>(`${docPath(tenantId, botId, documentId)}/reprocess`, { method: "POST" }));
 }
 
 export async function deleteDocument(tenantId: string, botId: string, documentId: string): Promise<ActionResult> {
-  return runAction(() => adminFetch<undefined>(docPath(tenantId, botId, documentId), { method: "DELETE" }));
+  return runAction(() => consoleFetch<undefined>(docPath(tenantId, botId, documentId), { method: "DELETE" }));
 }
 
 /** Runs retrieval with the given (possibly unsaved) top-k and minimum similarity. Uses the tenant's API key. */
@@ -55,7 +55,7 @@ export async function searchBot(
 ): Promise<ActionResult<SearchResponse>> {
   const path = `/admin/tenants/${encodeURIComponent(tenantId)}/bots/${encodeURIComponent(botId)}/search`;
   return runAction(() =>
-    adminFetch<SearchResponse>(path, {
+    consoleFetch<SearchResponse>(path, {
       method: "POST",
       body: JSON.stringify({
         query,

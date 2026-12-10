@@ -5,8 +5,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.crypto import get_secret_box
 from app.core.exceptions import NotFoundError
-from app.models import Admin, Bot, BotStatus, Provider, TenantProviderKey
+from app.models import Bot, BotStatus, Provider, TenantProviderKey
 from app.schemas.provider_key import ProviderKeyStatus
+from app.services.auth import Principal
 from app.services.tenants import get_tenant
 
 
@@ -45,7 +46,7 @@ async def configured_providers(db: AsyncSession, tenant_id: uuid.UUID) -> set[st
 
 
 async def set_key(
-    db: AsyncSession, tenant_id: uuid.UUID, provider: Provider, api_key: str, admin: Admin
+    db: AsyncSession, tenant_id: uuid.UUID, provider: Provider, api_key: str, by: Principal
 ) -> ProviderKeyStatus:
     await get_tenant(db, tenant_id)
     ciphertext = get_secret_box().encrypt(api_key, _aad(tenant_id, provider))
@@ -55,7 +56,10 @@ async def set_key(
         db.add(row)
     row.ciphertext = ciphertext
     row.key_hint = api_key[-4:]
-    row.updated_by_admin_id = admin.id
+    row.updated_by_admin_id = None
+    row.updated_by_user_id = None
+    for column, value in by.stamp("updated_by").items():
+        setattr(row, column, value)
     await db.commit()
     await db.refresh(row)
     return _status(provider, row)

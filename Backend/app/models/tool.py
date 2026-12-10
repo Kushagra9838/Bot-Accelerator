@@ -36,6 +36,9 @@ class BotTool(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     created_by_admin_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("admins.id", ondelete="SET NULL")
     )
+    created_by_user_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("tenant_users.id", ondelete="SET NULL")
+    )
 
 
 class ToolCallLog(UUIDPrimaryKeyMixin, Base):

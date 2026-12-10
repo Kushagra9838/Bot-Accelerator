@@ -26,14 +26,14 @@ MANUAL = b"\n\n".join(f"Step {i}: ".encode() + b"detail " * 30 for i in range(1,
 
 
 @pytest.fixture
-async def tenant(client, auth_headers):
+async def tenant(client, auth_headers, tenant_login):
     tenant = (
         await client.post(TENANTS, json={"name": f"KP {uuid.uuid4().hex[:6]}"}, headers=auth_headers)
     ).json()
     await client.put(
         f"{TENANTS}/{tenant['id']}/provider-keys/openai",
         json={"api_key": "sk-openai-0000"},
-        headers=auth_headers,
+        headers=await tenant_login(tenant["id"]),
     )
     return tenant
 

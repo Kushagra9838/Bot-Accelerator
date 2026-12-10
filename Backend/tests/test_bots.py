@@ -10,7 +10,7 @@ TENANTS = f"{settings.api_v1_prefix}/admin/tenants"
 
 
 @pytest.fixture
-async def tenant(client, auth_headers):
+async def tenant(client, auth_headers, tenant_login):
     r = await client.post(TENANTS, json={"name": f"Bot Tenant {uuid.uuid4().hex[:6]}"}, headers=auth_headers)
     tenant = r.json()
     # Active bots need a provider key; give this tenant keys for every provider.
@@ -18,7 +18,7 @@ async def tenant(client, auth_headers):
         await client.put(
             f"{TENANTS}/{tenant['id']}/provider-keys/{provider}",
             json={"api_key": f"test-key-{provider}-0000"},
-            headers=auth_headers,
+            headers=await tenant_login(tenant["id"]),
         )
     return tenant
 

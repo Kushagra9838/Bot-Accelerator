@@ -11,6 +11,12 @@ os.environ.update(
     S3_SERVER_SIDE_ENCRYPTION="",
 )
 os.environ["TOOLS_ALLOW_PRIVATE_URLS"] = "false"  # a local .env may enable it for demos; tests check the blocks
+# Every test signs in, all from one address: don't let the sign-in rate limits get in the way.
+os.environ.update(
+    LOGIN_ATTEMPTS_PER_MINUTE="100000",
+    LOGIN_ATTEMPTS_PER_MINUTE_PER_IP="100000",
+    INVITE_ATTEMPTS_PER_MINUTE="100000",
+)
 os.environ["ENCRYPTION_KEYS"] = "test:" + __import__("base64").urlsafe_b64encode(b"0" * 32).decode()
 
 import uuid  # noqa: E402
@@ -68,6 +74,32 @@ async def auth_headers(client, admin):
         f"{settings.api_v1_prefix}/admin/auth/login", json={"email": admin.email, "password": TEST_PASSWORD}
     )
     return {"Authorization": f"Bearer {r.json()['access_token']}"}
+
+
+@pytest.fixture
+def tenant_login(client, auth_headers):
+    """Signs in a user of a tenant, created through a real invite: `await tenant_login(tenant_id)` returns
+    an owner's auth headers (cached per tenant and role); pass role="member" for a member."""
+    cache: dict[tuple[str, str], dict[str, str]] = {}
+
+    async def login(tenant_id: str, role: str = "owner") -> dict[str, str]:
+        if (tenant_id, role) not in cache:
+            v1 = settings.api_v1_prefix
+            r = await client.post(
+                f"{v1}/admin/tenants/{tenant_id}/invites",
+                json={"email": f"{role}-{uuid.uuid4().hex[:8]}@example.com", "role": role},
+                headers=auth_headers,
+            )
+            assert r.status_code == 201, r.text
+            r = await client.post(
+                f"{v1}/invites/{r.json()['token']}/accept",
+                json={"name": f"Test {role}", "password": TEST_PASSWORD},
+            )
+            assert r.status_code == 200, r.text
+            cache[(tenant_id, role)] = {"Authorization": f"Bearer {r.json()['access_token']}"}
+        return cache[(tenant_id, role)]
+
+    return login
 
 
 @pytest.fixture

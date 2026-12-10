@@ -39,11 +39,11 @@ async def tenant(client, auth_headers):
     ).json()
 
 
-async def add_key(client, auth_headers, tenant, provider):
+async def add_key(client, tenant_login, tenant, provider):
     await client.put(
         f"{TENANTS}/{tenant['id']}/provider-keys/{provider}",
         json={"api_key": f"sk-{provider}-0000"},
-        headers=auth_headers,
+        headers=await tenant_login(tenant["id"]),
     )
 
 
@@ -68,8 +68,10 @@ def search_url(bot):
     return f"{TENANTS}/{bot['tenant_id']}/bots/{bot['id']}/search"
 
 
-async def test_chunks_are_embedded_with_tenant_key(client, auth_headers, tenant, queue, fake_embeddings):
-    await add_key(client, auth_headers, tenant, "openai")
+async def test_chunks_are_embedded_with_tenant_key(
+    client, auth_headers, tenant, queue, fake_embeddings, tenant_login
+):
+    await add_key(client, tenant_login, tenant, "openai")
     bot = await make_bot(client, auth_headers, tenant)
     doc = await upload_and_process(client, auth_headers, bot)
     assert doc["status"] == "ready"
@@ -93,8 +95,10 @@ async def test_missing_key_fails_but_keeps_text(client, auth_headers, tenant, qu
     assert chunks.json()["total"] == doc["chunk_count"]
 
 
-async def test_search_ranks_relevant_chunk_first(client, auth_headers, tenant, queue, fake_embeddings):
-    await add_key(client, auth_headers, tenant, "openai")
+async def test_search_ranks_relevant_chunk_first(
+    client, auth_headers, tenant, queue, fake_embeddings, tenant_login
+):
+    await add_key(client, tenant_login, tenant, "openai")
     bot = await make_bot(client, auth_headers, tenant)
     await upload_and_process(client, auth_headers, bot)
 
@@ -110,8 +114,8 @@ async def test_search_ranks_relevant_chunk_first(client, auth_headers, tenant, q
     assert sims == sorted(sims, reverse=True) and 0 < sims[0] <= 1
 
 
-async def test_top_k_and_min_similarity(client, auth_headers, tenant, queue, fake_embeddings):
-    await add_key(client, auth_headers, tenant, "openai")
+async def test_top_k_and_min_similarity(client, auth_headers, tenant, queue, fake_embeddings, tenant_login):
+    await add_key(client, tenant_login, tenant, "openai")
     bot = await make_bot(client, auth_headers, tenant, top_k=2)
     await upload_and_process(client, auth_headers, bot)
 
@@ -137,7 +141,7 @@ async def test_search_requires_key(client, auth_headers, tenant):
     assert r.status_code == 409 and "OpenAI API key" in r.json()["detail"]
 
 
-async def test_search_provider_error_is_502(client, auth_headers, tenant, monkeypatch):
+async def test_search_provider_error_is_502(client, auth_headers, tenant, monkeypatch, tenant_login):
     from app.services import embeddings
 
     class Failing:
@@ -147,17 +151,17 @@ async def test_search_provider_error_is_502(client, auth_headers, tenant, monkey
             )
 
     monkeypatch.setattr(embeddings, "get_embedder", lambda provider, key: Failing())
-    await add_key(client, auth_headers, tenant, "openai")
+    await add_key(client, tenant_login, tenant, "openai")
     bot = await make_bot(client, auth_headers, tenant)
     r = await client.post(search_url(bot), json={"query": "hi"}, headers=auth_headers)
     assert r.status_code == 502 and "rejected" in r.json()["detail"]
 
 
 async def test_switching_provider_requeues_and_isolates_models(
-    client, auth_headers, tenant, queue, fake_embeddings
+    client, auth_headers, tenant, queue, fake_embeddings, tenant_login
 ):
-    await add_key(client, auth_headers, tenant, "openai")
-    await add_key(client, auth_headers, tenant, "google")
+    await add_key(client, tenant_login, tenant, "openai")
+    await add_key(client, tenant_login, tenant, "google")
     bot = await make_bot(client, auth_headers, tenant)
     doc = await upload_and_process(client, auth_headers, bot)
     queue.jobs.clear()
@@ -180,8 +184,10 @@ async def test_switching_provider_requeues_and_isolates_models(
     assert r.json()["results"][0]["section"] == "Warranty > Hybrid battery"
 
 
-async def test_unchanged_provider_does_not_requeue(client, auth_headers, tenant, queue, fake_embeddings):
-    await add_key(client, auth_headers, tenant, "openai")
+async def test_unchanged_provider_does_not_requeue(
+    client, auth_headers, tenant, queue, fake_embeddings, tenant_login
+):
+    await add_key(client, tenant_login, tenant, "openai")
     bot = await make_bot(client, auth_headers, tenant)
     await upload_and_process(client, auth_headers, bot)
     queue.jobs.clear()
@@ -219,8 +225,10 @@ async def test_chunks_table_is_partitioned_by_bot():
     assert (kind, partitions, hnsw, column) == ("p", 32, 32, "halfvec(1536)")
 
 
-async def test_small_bot_uses_exact_search(client, auth_headers, tenant, queue, fake_embeddings):
-    await add_key(client, auth_headers, tenant, "openai")
+async def test_small_bot_uses_exact_search(
+    client, auth_headers, tenant, queue, fake_embeddings, tenant_login
+):
+    await add_key(client, tenant_login, tenant, "openai")
     bot = await make_bot(client, auth_headers, tenant)
     await upload_and_process(client, auth_headers, bot)
     r = (await client.post(search_url(bot), json={"query": "financing terms"}, headers=auth_headers)).json()
@@ -229,11 +237,11 @@ async def test_small_bot_uses_exact_search(client, auth_headers, tenant, queue, 
 
 
 async def test_exact_plan_reads_one_partition_without_hnsw(
-    client, auth_headers, tenant, queue, fake_embeddings
+    client, auth_headers, tenant, queue, fake_embeddings, tenant_login
 ):
     from sqlalchemy import text
 
-    await add_key(client, auth_headers, tenant, "openai")
+    await add_key(client, tenant_login, tenant, "openai")
     bot = await make_bot(client, auth_headers, tenant)
     await upload_and_process(client, auth_headers, bot)
     vector = "[" + ",".join(["0.01"] * 1536) + "]"
@@ -255,9 +263,9 @@ async def test_exact_plan_reads_one_partition_without_hnsw(
 
 
 async def test_large_bot_uses_hnsw_with_same_results(
-    client, auth_headers, tenant, queue, fake_embeddings, monkeypatch
+    client, auth_headers, tenant, queue, fake_embeddings, monkeypatch, tenant_login
 ):
-    await add_key(client, auth_headers, tenant, "openai")
+    await add_key(client, tenant_login, tenant, "openai")
     bot = await make_bot(client, auth_headers, tenant)
     await upload_and_process(client, auth_headers, bot)
     body = {"query": "hybrid battery warranty", "top_k": 4}
@@ -269,10 +277,12 @@ async def test_large_bot_uses_hnsw_with_same_results(
     assert [h["chunk_index"] for h in approx["results"]] == [h["chunk_index"] for h in exact["results"]]
 
 
-async def test_repeated_questions_use_the_cache(client, auth_headers, tenant, queue, fake_embeddings):
+async def test_repeated_questions_use_the_cache(
+    client, auth_headers, tenant, queue, fake_embeddings, tenant_login
+):
     from tests.conftest import FakeEmbedder
 
-    await add_key(client, auth_headers, tenant, "openai")
+    await add_key(client, tenant_login, tenant, "openai")
     bot = await make_bot(client, auth_headers, tenant)
     await upload_and_process(client, auth_headers, bot)
 
@@ -287,7 +297,9 @@ async def test_repeated_questions_use_the_cache(client, auth_headers, tenant, qu
     assert first["results"] == again["results"]
 
 
-async def test_cache_is_not_shared_between_tenants(client, auth_headers, queue, fake_embeddings):
+async def test_cache_is_not_shared_between_tenants(
+    client, auth_headers, queue, fake_embeddings, tenant_login
+):
     from tests.conftest import FakeEmbedder
 
     results = []
@@ -295,7 +307,7 @@ async def test_cache_is_not_shared_between_tenants(client, auth_headers, queue, 
         tenant = (
             await client.post(TENANTS, json={"name": f"T {uuid.uuid4().hex[:6]}"}, headers=auth_headers)
         ).json()
-        await add_key(client, auth_headers, tenant, "openai")
+        await add_key(client, tenant_login, tenant, "openai")
         bot = await make_bot(client, auth_headers, tenant)
         await upload_and_process(client, auth_headers, bot)
         results.append(

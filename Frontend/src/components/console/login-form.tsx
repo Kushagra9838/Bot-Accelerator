@@ -3,30 +3,37 @@
 import { AlertCircle, Loader2 } from "lucide-react";
 import { useActionState } from "react";
 
-import { login, type LoginState } from "@/app/admin/actions";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import type { LoginState } from "@/lib/auth/actions";
 
 type LoginFormProps = {
+  action: (state: LoginState, formData: FormData) => Promise<LoginState>;
   /** Where to go after signing in (validated again on the server). */
   next?: string;
-  /** Set when the previous session was rejected by the API. */
-  expired?: boolean;
+  /** Why the previous session ended, if it did. */
+  reason?: "expired" | "suspended";
+  placeholder?: string;
 };
 
-export function LoginForm({ next = "", expired = false }: LoginFormProps) {
-  const [state, formAction, pending] = useActionState<LoginState, FormData>(login, undefined);
+const REASONS = {
+  expired: "Your session has expired. Please sign in again.",
+  suspended: "This account is suspended. Please contact support.",
+};
 
-  const message = state?.error ?? (expired ? "Your session has expired. Please sign in again." : undefined);
+export function LoginForm({ action, next = "", reason, placeholder = "you@company.com" }: LoginFormProps) {
+  const [state, formAction, pending] = useActionState<LoginState, FormData>(action, undefined);
+
+  const message = state?.error ?? (reason ? REASONS[reason] : undefined);
 
   return (
     <form action={formAction} className="flex flex-col gap-4" noValidate>
       <input type="hidden" name="next" value={next} />
 
       {message && (
-        <Alert variant={state?.error ? "destructive" : "default"}>
+        <Alert variant={state?.error || reason === "suspended" ? "destructive" : "default"}>
           <AlertCircle />
           <AlertDescription>{message}</AlertDescription>
         </Alert>
@@ -39,7 +46,7 @@ export function LoginForm({ next = "", expired = false }: LoginFormProps) {
           name="email"
           type="email"
           autoComplete="username"
-          placeholder="admin@example.com"
+          placeholder={placeholder}
           defaultValue={state?.email}
           aria-invalid={Boolean(state?.error)}
           required

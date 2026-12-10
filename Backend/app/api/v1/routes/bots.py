@@ -3,7 +3,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query, status
 
-from app.api.deps import DbSession, Queue, get_current_admin
+from app.api.deps import DbSession, Queue, require_tenant_access
 from app.models import BotStatus
 from app.schemas.bot import BotConfig, BotCreate, BotRead, BotUpdate
 from app.schemas.common import Page, PageParams
@@ -13,7 +13,7 @@ from app.services import documents as document_service
 router = APIRouter(
     prefix="/admin/tenants/{tenant_id}/bots",
     tags=["admin-bots"],
-    dependencies=[Depends(get_current_admin)],
+    dependencies=[Depends(require_tenant_access)],
 )
 
 

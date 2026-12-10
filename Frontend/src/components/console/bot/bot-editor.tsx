@@ -158,6 +158,9 @@ export function BotEditor({
   apiKeys = [],
   tools = [],
   apiUrl = "",
+  paths,
+  crumbs: parentCrumbs,
+  canEditKeys,
 }: {
   tenant: Tenant;
   bot?: Bot;
@@ -173,6 +176,19 @@ export function BotEditor({
   apiUrl?: string;
   /** Providers this tenant has stored an API key for. A bot can only be active with a key. */
   configuredProviders: Provider[];
+  /** Where this console keeps things: the admin console (/admin/tenants/<id>) or the tenant's own (/dashboard). */
+  paths: {
+    /** Bot pages live at `${base}/bots/<id>`. */
+    base: string;
+    /** The bot list, shown after deleting a bot. */
+    bots: string;
+    /** The provider keys page. */
+    keys: string;
+  };
+  /** Breadcrumbs before this bot's name. */
+  crumbs: Crumb[];
+  /** Whether the viewer can add provider keys (tenant owners only). */
+  canEditKeys: boolean;
 }) {
   const router = useRouter();
   const editing = Boolean(bot);
@@ -251,7 +267,7 @@ export function BotEditor({
         if (reembedding) setDocumentsReload((n) => n + 1);
       } else {
         toast.success(`Bot “${result.data.name}” created`);
-        router.push(`/admin/tenants/${tenant.id}/bots/${result.data.id}`);
+        router.push(`${paths.base}/bots/${result.data.id}`);
       }
     });
   }
@@ -267,7 +283,7 @@ export function BotEditor({
   }
 
   async function remove() {
-    const result = await deleteBot(tenant.id, bot!.id, `/admin/tenants/${tenant.id}`);
+    const result = await deleteBot(tenant.id, bot!.id, paths.bots);
     if (!result.ok) {
       toast.error(result.error);
       return false;
@@ -275,11 +291,12 @@ export function BotEditor({
     toast.success(`Bot “${bot!.name}” deleted`);
   }
 
-  const crumbs: Crumb[] = [
-    { label: "Tenants", href: "/admin/tenants" },
-    { label: tenant.name, href: `/admin/tenants/${tenant.id}` },
-    { label: editing ? bot!.name : "New bot" },
-  ];
+  const crumbs: Crumb[] = [...parentCrumbs, { label: editing ? bot!.name : "New bot" }];
+  const keysLink = (text: string) => (
+    <Link href={paths.keys} className="font-medium text-foreground underline underline-offset-4">
+      {text}
+    </Link>
+  );
 
   return (
     <>
@@ -312,11 +329,12 @@ export function BotEditor({
           <AlertTitle>No {PROVIDER_LABELS[provider]} API key for {tenant.name}</AlertTitle>
           <AlertDescription>
             <p>
-              This bot can be saved as inactive, but it can&apos;t be activated until the tenant&apos;s key is added.{" "}
-              <Link href={`/admin/tenants/${tenant.id}`} className="font-medium text-foreground underline underline-offset-4">
-                Add it on the tenant page
-              </Link>
-              .
+              This bot can be saved as inactive, but it can&apos;t be activated until the key is added.{" "}
+              {canEditKeys ? (
+                <>{keysLink("Add it on the Provider keys page")}.</>
+              ) : (
+                <>Provider keys are added by the tenant&apos;s owners ({keysLink("see which are set")}).</>
+              )}
             </p>
           </AlertDescription>
         </Alert>
@@ -707,9 +725,9 @@ export function BotEditor({
                   {!hasKeyFor(embeddingProvider) && (
                     <p className="text-xs text-amber-600 dark:text-amber-500">
                       This tenant has no {PROVIDER_LABELS[embeddingProvider]} API key, so documents can&apos;t be embedded.
-                      Anthropic and xAI don&apos;t offer embeddings; add an OpenAI or Gemini key on the{" "}
-                      <Link href={`/admin/tenants/${tenant.id}`} className="underline underline-offset-4">
-                        tenant page
+                      Anthropic and xAI don&apos;t offer embeddings, so an owner needs to add an OpenAI or Gemini key on the{" "}
+                      <Link href={paths.keys} className="underline underline-offset-4">
+                        Provider keys page
                       </Link>
                       .
                     </p>

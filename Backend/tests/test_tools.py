@@ -33,14 +33,14 @@ ORDER_TOOL = {
 
 
 @pytest.fixture
-async def setup(client, auth_headers):
+async def setup(client, auth_headers, tenant_login):
     tenant = (
         await client.post(TENANTS, json={"name": f"Tools {uuid.uuid4().hex[:6]}"}, headers=auth_headers)
     ).json()
     await client.put(
         f"{TENANTS}/{tenant['id']}/provider-keys/openai",
         json={"api_key": "sk-openai-key"},
-        headers=auth_headers,
+        headers=await tenant_login(tenant["id"]),
     )
     bot = (
         await client.post(

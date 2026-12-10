@@ -19,7 +19,11 @@ export const formatCompact = (n: number) => compactFormat.format(n);
 
 /** Two-letter monogram for avatars: first letters of the first and last word ("Demo Company" → "DC"). */
 export function initials(name: string) {
-  const words = name.trim().split(/\s+/);
+  // Letters and digits only, so "Acme (temp)" gives "AT", not "A(".
+  const words = name.match(/[\p{L}\p{N}]+/gu) ?? [];
   const second = words.length > 1 ? words[words.length - 1][0] : (words[0]?.[1] ?? "");
   return ((words[0]?.[0] ?? "") + second).toUpperCase();
 }
+
+/** Whether an ISO timestamp is already in the past. */
+export const isPast = (iso: string) => new Date(iso).getTime() <= Date.now();
