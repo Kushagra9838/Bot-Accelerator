@@ -2,6 +2,8 @@
 
 import {
   Activity,
+  ArrowUpRight,
+  BookOpen,
   Bot,
   Building2,
   KeyRound,
@@ -90,6 +92,26 @@ export function AppSidebar({
             </Suspense>
           </SidebarGroupContent>
         </SidebarGroup>
+        {area === "tenant" && (
+          <SidebarGroup>
+            <SidebarGroupLabel>Help</SidebarGroupLabel>
+            <SidebarGroupContent>
+              <SidebarMenu>
+                <SidebarMenuItem>
+                  <SidebarMenuButton
+                    tooltip="Documentation"
+                    className="font-medium text-muted-foreground"
+                    render={<a href="/docs" target="_blank" rel="noopener" />}
+                  >
+                    <BookOpen />
+                    <span>Documentation</span>
+                    <ArrowUpRight className="ml-auto size-3.5! opacity-60" aria-label="opens in a new tab" />
+                  </SidebarMenuButton>
+                </SidebarMenuItem>
+              </SidebarMenu>
+            </SidebarGroupContent>
+          </SidebarGroup>
+        )}
       </SidebarContent>
 
       <SidebarFooter>
