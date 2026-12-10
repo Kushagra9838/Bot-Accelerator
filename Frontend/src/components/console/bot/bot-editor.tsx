@@ -724,8 +724,9 @@ export function BotEditor({
                   </Select>
                   {!hasKeyFor(embeddingProvider) && (
                     <p className="text-xs text-amber-600 dark:text-amber-500">
-                      This tenant has no {PROVIDER_LABELS[embeddingProvider]} API key, so documents can&apos;t be embedded.
-                      Anthropic and xAI don&apos;t offer embeddings, so an owner needs to add an OpenAI or Gemini key on the{" "}
+                      There&apos;s no {PROVIDER_LABELS[embeddingProvider]} API key yet, so documents can&apos;t be embedded
+                      (Anthropic and xAI don&apos;t offer embeddings).{" "}
+                      {canEditKeys ? "Add an OpenAI or Gemini key on the " : "An owner needs to add an OpenAI or Gemini key on the "}
                       <Link href={paths.keys} className="underline underline-offset-4">
                         Provider keys page
                       </Link>

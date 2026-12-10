@@ -1,11 +1,10 @@
 "use client";
 
-import { Check, Link2, Loader2, MailPlus, MoreHorizontal, Users } from "lucide-react";
+import { Check, Copy, Link2, Loader2, MailPlus, MoreHorizontal, Users } from "lucide-react";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
 
 import { ConfirmDialog } from "@/components/admin/confirm-dialog";
-import { CopyButton } from "@/components/admin/copy-button";
 import { EmptyState } from "@/components/admin/empty-state";
 import { FieldError } from "@/components/admin/field-error";
 import { Badge } from "@/components/ui/badge";
@@ -244,6 +243,28 @@ export function TeamSection({
   );
 }
 
+function CopyLinkButton({ value }: { value: string }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <Button
+      type="button"
+      className="w-full"
+      onClick={async () => {
+        try {
+          await navigator.clipboard.writeText(value);
+          setCopied(true);
+          setTimeout(() => setCopied(false), 2000);
+        } catch {
+          toast.error("Couldn't copy. Select the link and copy it manually.");
+        }
+      }}
+    >
+      {copied ? <Check /> : <Copy />}
+      {copied ? "Copied" : "Copy invite link"}
+    </Button>
+  );
+}
+
 function InviteDialog({
   open,
   onClose,
@@ -301,21 +322,25 @@ function InviteDialog({
                 Invite ready
               </DialogTitle>
               <DialogDescription>
-                Send this link to <strong className="text-foreground">{created.email}</strong>. It works once and expires
-                in 7 days. You won&apos;t be able to see it again after closing this.
+                Send this link to <strong className="break-all text-foreground">{created.email}</strong>. It works once
+                and expires in 7 days.
               </DialogDescription>
             </DialogHeader>
-            <div className="flex items-center gap-2">
-              <div className="flex min-w-0 flex-1 items-center gap-2 rounded-lg border bg-muted/40 px-3 py-2">
-                <Link2 className="size-4 shrink-0 text-muted-foreground" />
-                <span className="truncate font-mono text-xs" title={link}>
-                  {link}
-                </span>
+            {/* min-w-0: a long unbroken link must wrap inside the dialog, not widen it. */}
+            <div className="flex min-w-0 flex-col gap-2">
+              <div className="flex min-w-0 items-start gap-2.5 rounded-lg border bg-muted/40 p-3">
+                <Link2 className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+                <code className="min-w-0 font-mono text-xs leading-relaxed break-all select-all">{link}</code>
               </div>
-              <CopyButton value={link} label="Copy invite link" />
+              <CopyLinkButton value={link} />
+              <p className="text-xs text-muted-foreground">
+                You won&apos;t be able to see this link again after closing. If it&apos;s lost, invite the same email again.
+              </p>
             </div>
             <DialogFooter>
-              <Button onClick={close}>Done</Button>
+              <Button variant="outline" onClick={close}>
+                Done
+              </Button>
             </DialogFooter>
           </>
         ) : (

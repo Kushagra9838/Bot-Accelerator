@@ -1,9 +1,11 @@
-import { Bot, MessagesSquare } from "lucide-react";
+import { Bot, MessagesSquare, ShieldCheck } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { cn } from "@/lib/utils";
 
-/** The centred card used by the sign-in and invite pages. */
+/** The centred card used by the sign-in and invite pages. The admin variant is always dark and marked
+ * "restricted", so it can't be mistaken for the tenant sign-in. */
 export function AuthCard({
   area,
   title,
@@ -19,13 +21,25 @@ export function AuthCard({
 }) {
   const Icon = area === "admin" ? Bot : MessagesSquare;
   return (
-    <main className="relative flex flex-1 items-center justify-center overflow-hidden bg-muted/30 px-4 py-12">
+    <main
+      className={cn(
+        "relative flex flex-1 items-center justify-center overflow-hidden px-4 py-12",
+        // `dark` re-themes this page only, whatever the visitor's theme.
+        area === "admin" ? "dark bg-background text-foreground" : "bg-muted/30",
+      )}
+    >
       <div
         className="pointer-events-none absolute inset-0 bg-dot-grid [mask-image:radial-gradient(ellipse_at_center,black_20%,transparent_70%)]"
         aria-hidden
       />
       <div className="relative flex w-full max-w-sm flex-col gap-8">
         <div className="flex flex-col items-center gap-4 text-center">
+          {area === "admin" && (
+            <span className="inline-flex items-center gap-1.5 rounded-full border bg-muted/50 px-2.5 py-1 text-xs font-medium text-muted-foreground">
+              <ShieldCheck className="size-3.5" />
+              Platform admin · Restricted
+            </span>
+          )}
           <span className="flex size-11 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-lg shadow-black/10">
             <Icon className="size-5" />
           </span>

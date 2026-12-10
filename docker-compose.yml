@@ -74,6 +74,8 @@ services:
       API_URL: http://api:8000
       # Local docker serves plain http; set true behind HTTPS
       COOKIE_SECURE: "false"
+      # Hidden super-admin sign-in URL (see Frontend/.env.example); empty = /admin/login
+      ADMIN_LOGIN_PATH: ${ADMIN_LOGIN_PATH:-}
     ports:
       - "${WEB_PORT:-3000}:3000"
     depends_on:
